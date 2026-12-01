@@ -12,13 +12,16 @@
  * do not repeat themselves.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine'));
-  else root.GuandanBanter = factory(root.Guandan);
-})(typeof self !== 'undefined' ? self : this, function (G) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine'), require('./characters'));
+  else root.GuandanBanter = factory(root.Guandan, root.GuandanCharacters);
+})(typeof self !== 'undefined' ? self : this, function (G, C) {
   'use strict';
 
+  // Each character (shared/characters.js) also has lines of its own for these moments,
+  // which it uses most of the time, so every character sounds like itself.
   // {opp} is the name of the player being teased, {partner} the speaker's partner.
   var LINES = {
+    hello: ['Good luck, everyone!', 'Let\'s have a good game!', 'Shuffle up and deal!'],
     bombMine: [
       'Boom! 💥', '炸! Hope you weren\'t attached to that trick.', 'Special delivery: one bomb.',
       'Sorry, did that scare you?', 'I was saving that just for you, {opp}.', 'Kaboom! Your turn to think.',
@@ -153,6 +156,22 @@
     return out;
   }
 
+  function voice(state, s) { var c = C && state.seats[s] && C.get(state.seats[s].char); return c || null; }
+  function linePool(state, speaker, kind, mem, random) {
+    var c = voice(state, speaker), own = c && c.lines && c.lines[kind];
+    var list = own && own.length && random() < 0.7 ? own : LINES[kind];
+    var pool = list.filter(function (t) { return mem.recent.indexOf(t) < 0; });
+    return pool.length ? pool : list;
+  }
+  function say(state, speaker, target, kind, mem, random) {
+    var pool = linePool(state, speaker, kind, mem, random);
+    var text = pool[Math.floor(random() * pool.length)];
+    mem.recent.push(text);
+    if (mem.recent.length > 12) mem.recent.shift();
+    mem.quiet = 0;
+    return { seat: speaker, text: fill(text, state, speaker, target) };
+  }
+
   function fill(text, state, speaker, target) {
     return text.replace(/\{opp\}/g, target != null ? name(state, target) : 'friend')
       .replace(/\{partner\}/g, name(state, G.partner(speaker)));
@@ -168,17 +187,22 @@
     for (var i = 0; i < list.length; i++) {
       var kind = list[i][0], speaker = list[i][1], target = list[i][2], c = CHANCE[kind];
       if (mem.quiet < (c[1] ? MIN_GAP : COOLDOWN)) continue;
-      if (random() >= c[0]) continue;
-      var pool = LINES[kind].filter(function (t) { return mem.recent.indexOf(t) < 0; });
-      if (!pool.length) pool = LINES[kind];
-      var text = pool[Math.floor(random() * pool.length)];
-      mem.recent.push(text);
-      if (mem.recent.length > 12) mem.recent.shift();
-      mem.quiet = 0;
-      return { seat: speaker, text: fill(text, state, speaker, target) };
+      var chat = (voice(state, speaker) || {}).chat || 1;
+      if (random() >= Math.min(0.95, c[0] * chat)) continue;
+      return say(state, speaker, target, kind, mem, random);
     }
     return null;
   }
 
-  return { LINES: LINES, snapshot: snapshot, react: react };
+  // A hello from one computer player when a game starts.
+  function greet(state, mem, random) {
+    random = random || Math.random;
+    mem = mem || {};
+    if (!Array.isArray(mem.recent)) mem.recent = [];
+    var bots = [0, 1, 2, 3].filter(function (s) { return isBot(state, s); });
+    if (!bots.length) return null;
+    return say(state, bots[Math.floor(random() * bots.length)], null, 'hello', mem, random);
+  }
+
+  return { LINES: LINES, snapshot: snapshot, react: react, greet: greet };
 });

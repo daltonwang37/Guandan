@@ -13,6 +13,7 @@
 const G = require('../shared/engine');
 const B = require('../shared/bots');
 const T = require('../shared/banter');
+const C = require('../shared/characters');
 
 const BOT_NAMES = ['Bao', 'Mei', 'Lin', 'Jun'];
 const IDLE_MS = 6 * 3600e3;
@@ -55,7 +56,7 @@ class Room {
       const seat = this.seatOf(token);
       this.host.send(token, { t: 'room', room: {
         code: d.code, started: !!d.game,
-        seats: d.seats.map((s, i) => ({ type: s.type, name: s.name, skill: s.skill, connected: connected[i] })),
+        seats: d.seats.map((s, i) => ({ type: s.type, name: s.name, skill: s.skill, char: s.char || null, connected: connected[i] })),
         you: { seat, isHost: d.host === token }
       } });
       if (d.game && seat >= 0) {
@@ -94,7 +95,9 @@ class Room {
     if (due.kind === 'next') { if (g.phase === 'handOver') this.apply(0, { type: 'next' }); }
     else if (G.pendingSeats(g).indexOf(due.seat) >= 0) {
       if (due.kind === 'bot' || g.phase === 'return') {
-        const a = B.decide(g, due.seat, due.skill || 'normal');
+        // a computer character plays at its own strength; a player who dropped off is covered at Normal
+        const gs = g.seats[due.seat], skill = gs.type === 'bot' ? C.skillFor(gs.char, due.skill) : (due.skill || 'normal');
+        const a = B.decide(g, due.seat, skill);
         if (!a || !this.apply(due.seat, a).ok) this.apply(due.seat, { type: 'pass' });
       } else if (!this.apply(due.seat, { type: 'pass' }).ok) {
         // turn timer ran out while leading: play the lowest card
@@ -106,12 +109,19 @@ class Room {
 
   startGame() {
     const d = this.data;
-    d.seats.forEach((s, i) => { if (s.type === 'open') d.seats[i] = { type: 'bot', skill: 'normal' }; });
-    d.seats.forEach((s, i) => { if (s.type === 'bot') s.name = BOT_NAMES[i]; });
-    d.game = G.createGame({ seats: d.seats.map((s) => ({ type: s.type, skill: s.skill, name: s.name })) });
+    // open seats get computer characters nobody picked
+    const fresh = C.pick(d.seats.filter((s) => s.type === 'open').length, this.charsTaken());
+    d.seats.forEach((s, i) => { if (s.type === 'open') d.seats[i] = C.seat(fresh.shift()); });
+    d.seats.forEach((s, i) => { if (s.type === 'bot' && !s.char) s.name = BOT_NAMES[i]; });
+    d.game = G.createGame({ seats: d.seats.map((s) => ({ type: s.type, skill: s.skill, name: s.name, char: s.char })) });
     G.startHand(d.game);
+    d.banter = {};
+    const hello = T.greet(d.game, d.banter);
+    if (hello) for (const token of Object.keys(d.players)) this.host.send(token, { t: 'say', seat: hello.seat, text: hello.text });
     this.advance();
   }
+
+  charsTaken(except) { return this.data.seats.filter((s, i) => i !== except && s.type === 'bot' && s.char).map((s) => s.char); }
 
   onDisconnect() { if (!this.isEmpty()) this.advance(); }
 
@@ -167,6 +177,16 @@ class Room {
       if (d.game) G.setSkill(d.game, m.seat, m.skill, skillLabel(m.skill));
       return this.advance();
     }
+    if (m.t === 'setChar') {
+      // the host can swap in a different computer character at any time
+      if (!isHost) return this.fail(token, 'Only the host can change computer players.');
+      const s = d.seats[m.seat], c = C.get(m.char);
+      if (!s || s.type !== 'bot' || !c || s.char === c.id) return;
+      if (this.charsTaken(m.seat).includes(c.id)) return this.fail(token, c.name + ' is already at the table.');
+      d.seats[m.seat] = C.seat(c.id);
+      if (d.game) G.setBot(d.game, m.seat, d.seats[m.seat]);
+      return this.advance();
+    }
     if (m.t === 'restart') { if (isHost && d.game && d.game.phase === 'gameOver') this.startGame(); return; }
     if (d.game) return;
     if (m.t === 'sit') {
@@ -178,7 +198,9 @@ class Room {
     if (m.t === 'setSeat' && isHost) {
       const s = d.seats[m.seat];
       if (!s || s.type === 'human') return;
-      d.seats[m.seat] = m.kind === 'bot' && B.SKILLS.includes(m.skill) ? { type: 'bot', skill: m.skill } : { type: 'open' };
+      const c = m.kind === 'bot' && C.get(m.char);
+      if (c && this.charsTaken(m.seat).includes(c.id)) return this.fail(token, c.name + ' is already at the table.');
+      d.seats[m.seat] = c ? C.seat(c.id) : m.kind === 'bot' && B.SKILLS.includes(m.skill) ? { type: 'bot', skill: m.skill } : { type: 'open' };
       return this.advance();
     }
     if (m.t === 'start' && isHost) return this.startGame();

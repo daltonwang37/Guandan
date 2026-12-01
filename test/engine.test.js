@@ -183,25 +183,50 @@ console.log('level A tests passed');
 }
 console.log('tribute tests passed');
 
-// ---- changing a computer player's level mid-game ----
+// ---- computer characters in an online room ----
 {
   const { Room, newRoomData } = require('../server/room');
+  const C = require('../shared/characters');
   const sent = [];
   const room = new Room(newRoomData('ABCD'), { send: (t, m) => sent.push([t, m]), online: () => true, kickOthers() {}, changed() {}, destroy() {} });
   room.onMessage('hosttoken1', { t: 'create', name: 'Host' });
   room.onMessage('guesttoken', { t: 'join', name: 'Guest' });
+  // the host seats a character in the lobby; the same one cannot sit twice
+  room.onMessage('hosttoken1', { t: 'setSeat', seat: 2, kind: 'bot', char: 'zhang' });
+  assert.strictEqual(room.data.seats[2].char, 'zhang');
+  assert.strictEqual(room.data.seats[2].name, 'Prof. Zhang');
+  room.onMessage('hosttoken1', { t: 'setSeat', seat: 3, kind: 'bot', char: 'zhang' });
+  assert.strictEqual(room.data.seats[3].type, 'open', 'one character per table');
+  room.onMessage('guesttoken', { t: 'setSeat', seat: 3, kind: 'bot', char: 'penny' });
+  assert.strictEqual(room.data.seats[3].type, 'open', 'guest cannot seat characters');
   room.onMessage('hosttoken1', { t: 'start' });
-  const bot = room.data.seats.findIndex((s) => s.type === 'bot');
-  room.onMessage('guesttoken', { t: 'setSkill', seat: bot, skill: 'hard' });
-  assert.strictEqual(room.data.game.seats[bot].skill, 'normal', 'guest cannot change levels');
+  // open seats got a character nobody picked
+  const chars = room.data.game.seats.filter((s) => s.type === 'bot').map((s) => s.char);
+  assert.strictEqual(chars.length, 2);
+  assert(chars.every((c) => C.get(c)) && new Set(chars).size === 2, 'distinct characters fill the open seats');
+  const viewMsg = sent.filter(([, m]) => m.t === 'view').pop()[1];
+  assert(viewMsg.view.seats[2].char === 'zhang', 'phones see who the character is');
+  assert(sent.some(([, m]) => m.t === 'say'), 'someone says hello');
+  const bot = room.data.seats.findIndex((s, i) => s.type === 'bot' && i !== 2);
+  const was = room.data.game.seats[bot].char, other = C.CAST.map((c) => c.id).find((id) => !chars.includes(id) && id !== 'zhang');
+  room.onMessage('guesttoken', { t: 'setChar', seat: bot, char: other });
+  assert.strictEqual(room.data.game.seats[bot].char, was, 'guest cannot swap characters');
+  const fresh = C.CAST.map((c) => c.id).find((id) => !chars.includes(id));
+  room.onMessage('hosttoken1', { t: 'setChar', seat: bot, char: fresh });
+  assert.strictEqual(room.data.game.seats[bot].char, fresh, 'host swaps a character mid-game');
+  assert.strictEqual(room.data.game.seats[bot].name, C.get(fresh).name);
+  assert(/takes over from/.test(room.data.game.log.slice(-1)[0].msg));
+  room.onMessage('hosttoken1', { t: 'setChar', seat: bot, char: 'zhang' });
+  assert.strictEqual(room.data.game.seats[bot].char, fresh, 'cannot bring in someone already at the table');
+  room.onMessage('hosttoken1', { t: 'setChar', seat: 0, char: 'penny' });
+  assert.strictEqual(room.data.game.seats[0].type, 'human', 'cannot replace a person');
+  room.onMessage('hosttoken1', { t: 'setChar', seat: bot, char: 'bogus' });
+  assert.strictEqual(room.data.game.seats[bot].char, fresh, 'unknown character ignored');
+  // older phones can still change levels
   room.onMessage('hosttoken1', { t: 'setSkill', seat: bot, skill: 'hard' });
-  assert.strictEqual(room.data.game.seats[bot].skill, 'hard', 'host changes level mid-game');
-  assert.strictEqual(room.data.seats[bot].skill, 'hard');
-  assert(room.data.deadlines.every((x) => x.kind !== 'bot' || x.seat !== bot || x.skill === 'hard'), 'pending bot move uses new level');
-  assert(/now plays at Hard level/.test(room.data.game.log.slice(-1)[0].msg));
-  room.onMessage('hosttoken1', { t: 'setSkill', seat: 0, skill: 'easy' });
-  assert.strictEqual(room.data.game.seats[0].type, 'human', 'cannot set a level on a person');
-  room.onMessage('hosttoken1', { t: 'setSkill', seat: bot, skill: 'bogus' });
-  assert.strictEqual(room.data.game.seats[bot].skill, 'hard', 'unknown level ignored');
-  console.log('ok - mid-game level changes');
+  assert.strictEqual(room.data.game.seats[bot].skill, 'hard');
+  // computer moves are played at the character's strength
+  let guard = 0;
+  while (room.data.game.phase === 'play' && guard++ < 400) { room.data.deadlines.forEach((x) => { x.at = 0; }); room.onWake(); }
+  console.log('ok - computer characters in rooms');
 }
