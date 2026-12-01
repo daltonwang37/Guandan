@@ -301,6 +301,7 @@
     if (t.anti) return '抗贡 Anti-tribute: no tribute this hand. ' + who(t.leader) + (t.leader === v.seat ? ' lead.' : ' leads.');
     return t.gifts.map(function (g) {
       var back = g.returned && g.returned !== true ? ', got back ' + G.cardName(g.returned) : '';
+      if (g.to === v.seat && !g.returned) return 'Tribute from ' + who(g.from) + ': ' + G.cardName(g.card) + ' (marked 贡 in your hand)';
       return who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + who(g.to) + back;
     }).join(' · ');
   }
@@ -402,6 +403,8 @@
         e.setAttribute('role', 'button'); e.tabIndex = 0;
         if (selected[c.id]) e.classList.add('sel');
         if (options && options.indexOf(c) < 0) e.classList.add('dim');
+        // mark the tribute card you just received until you have given the return tribute
+        if (ret && ret.card && ret.card.id === c.id) { e.classList.add('tribute'); e.appendChild(h('span', { class: 'gong', text: '贡' })); e.setAttribute('aria-label', G.cardName(c) + ', tribute card received'); }
         e.addEventListener('click', function () { toggle(c, !!ret); });
         e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(c, !!ret); } });
         hand.appendChild(e);

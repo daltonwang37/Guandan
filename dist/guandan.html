@@ -114,6 +114,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .card.sel { transform: translateY(-9px); box-shadow: 0 0 0 2px var(--gold), 0 6px 10px rgba(0,0,0,0.5); background: #fff1b8; }
 .card.joker-big.sel, .card.joker-small.sel { filter: brightness(1.25); }
 .card.dim { filter: brightness(0.62); }
+.card.tribute { box-shadow: 0 0 0 3px #ffd34d, 0 0 14px rgba(255, 211, 77, 0.85); }
+.card.tribute.dim { filter: none; }
+.card .gong { position: absolute; right: 2px; top: 2px; background: #c8102e; color: #fff; font-family: var(--font-ui); font-size: 11px; font-weight: 800; line-height: 1; padding: 3px 4px; border-radius: 9px; border: 1.5px solid #ffd34d; }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; padding-block: 6px 10px; flex: none; }
 .selinfo { text-align: center; font-size: 13px; min-height: 18px; color: var(--ink-dim); flex: none; }
@@ -1283,6 +1286,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     if (t.anti) return '抗贡 Anti-tribute: no tribute this hand. ' + who(t.leader) + (t.leader === v.seat ? ' lead.' : ' leads.');
     return t.gifts.map(function (g) {
       var back = g.returned && g.returned !== true ? ', got back ' + G.cardName(g.returned) : '';
+      if (g.to === v.seat && !g.returned) return 'Tribute from ' + who(g.from) + ': ' + G.cardName(g.card) + ' (marked 贡 in your hand)';
       return who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + who(g.to) + back;
     }).join(' · ');
   }
@@ -1384,6 +1388,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         e.setAttribute('role', 'button'); e.tabIndex = 0;
         if (selected[c.id]) e.classList.add('sel');
         if (options && options.indexOf(c) < 0) e.classList.add('dim');
+        // mark the tribute card you just received until you have given the return tribute
+        if (ret && ret.card && ret.card.id === c.id) { e.classList.add('tribute'); e.appendChild(h('span', { class: 'gong', text: '贡' })); e.setAttribute('aria-label', G.cardName(c) + ', tribute card received'); }
         e.addEventListener('click', function () { toggle(c, !!ret); });
         e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(c, !!ret); } });
         hand.appendChild(e);
