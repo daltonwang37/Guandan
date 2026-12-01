@@ -12,6 +12,7 @@
  */
 const G = require('../shared/engine');
 const B = require('../shared/bots');
+const T = require('../shared/banter');
 
 const BOT_NAMES = ['Bao', 'Mei', 'Lin', 'Jun'];
 const IDLE_MS = 6 * 3600e3;
@@ -28,6 +29,17 @@ class Room {
   seatOf(token) { return this.data.seats.findIndex((s) => s.type === 'human' && s.token === token); }
   isEmpty() { return Object.keys(this.data.players).length === 0; }
   fail(token, msg, fatal) { this.host.send(token, { t: 'error', msg, fatal: !!fatal }); }
+
+  // Apply a move, then let a computer player react to it with a line of table talk.
+  apply(seat, action) {
+    const d = this.data, g = d.game, before = T.snapshot(g);
+    const res = G.applyAction(g, seat, action);
+    if (res.ok) {
+      const line = T.react(before, g, seat, action, d.banter || (d.banter = {}));
+      if (line) for (const token of Object.keys(d.players)) this.host.send(token, { t: 'say', seat: line.seat, text: line.text });
+    }
+    return res;
+  }
 
   // When the host should call onWake() next (ms epoch).
   nextWake() {
@@ -79,14 +91,14 @@ class Room {
       return;
     }
     if (!g) { d.deadlines = []; return this.host.changed(); }
-    if (due.kind === 'next') { if (g.phase === 'handOver') G.applyAction(g, 0, { type: 'next' }); }
+    if (due.kind === 'next') { if (g.phase === 'handOver') this.apply(0, { type: 'next' }); }
     else if (G.pendingSeats(g).indexOf(due.seat) >= 0) {
       if (due.kind === 'bot' || g.phase === 'return') {
         const a = B.decide(g, due.seat, due.skill || 'normal');
-        if (!a || !G.applyAction(g, due.seat, a).ok) G.applyAction(g, due.seat, { type: 'pass' });
-      } else if (!G.applyAction(g, due.seat, { type: 'pass' }).ok) {
+        if (!a || !this.apply(due.seat, a).ok) this.apply(due.seat, { type: 'pass' });
+      } else if (!this.apply(due.seat, { type: 'pass' }).ok) {
         // turn timer ran out while leading: play the lowest card
-        G.applyAction(g, due.seat, { type: 'play', cards: [g.hands[due.seat][0].id] });
+        this.apply(due.seat, { type: 'play', cards: [g.hands[due.seat][0].id] });
       }
     }
     this.advance();
@@ -142,7 +154,7 @@ class Room {
       if (a.type === 'next' && !isHost) return this.fail(token, 'Only the host deals the next hand.');
       const act = a.type === 'play' ? { type: 'play', cards: (Array.isArray(a.cards) ? a.cards : []).slice(0, 10).map(Number), combo: String(a.combo || '') }
         : a.type === 'return' ? { type: 'return', card: Number(a.card) } : { type: a.type === 'next' ? 'next' : 'pass' };
-      const res = G.applyAction(d.game, mySeat, act);
+      const res = this.apply(mySeat, act);
       if (!res.ok) return this.fail(token, res.error);
       return this.advance();
     }

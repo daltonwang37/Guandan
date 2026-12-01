@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.js",
     "start": "node build.js && node server/server.js",
-    "test": "node test/engine.test.js",
+    "test": "node test/engine.test.js && node test/banter.test.js",
     "dev:cf": "wrangler dev",
     "deploy": "wrangler deploy"
   },

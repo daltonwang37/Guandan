@@ -135,3 +135,23 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .plate .sk { font-size: 10px; font-weight: 700; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.04em; }
 .botlevels { display: flex; flex-direction: column; gap: 6px; }
 .botlevels .seatrow { min-height: 44px; }
+
+/* ---- computer players' table talk ----
+   Bubbles sit where they never cover played cards. */
+.platewrap { position: relative; max-width: 100%; }
+.bubble { position: absolute; z-index: 12; pointer-events: none; width: max-content; padding: 6px 10px; border-radius: 13px;
+  background: var(--card); color: var(--card-ink); font-size: 12.5px; font-weight: 700; line-height: 1.25; box-shadow: 0 4px 14px rgba(0,0,0,0.35); }
+.bubble::before { content: ""; position: absolute; border: 6px solid transparent; }
+/* partner across the table: under their played cards */
+.seat.top { position: relative; }
+.seat.top .bubble { top: calc(100% + 8px); left: 50%; transform: translateX(-50%); max-width: min(70vw, 300px); }
+.seat.top .bubble::before { top: -11px; left: 50%; margin-left: -6px; border-bottom-color: var(--card); }
+/* left and right players: above the plate */
+.sides .bubble { bottom: calc(100% + 8px); max-width: min(56vw, 250px); }
+.seat.left .bubble { left: 0; } .seat.right .bubble { right: 0; }
+.sides .bubble::before { bottom: -11px; border-top-color: var(--card); }
+.seat.left .bubble::before { left: 16px; } .seat.right .bubble::before { right: 16px; }
+.bubble.fresh { animation: bubble-in 0.22s ease-out; }
+@keyframes bubble-in { from { opacity: 0; scale: 0.85; } to { opacity: 1; scale: 1; } }
+.quote { font-style: italic; }
+@media (prefers-reduced-motion: reduce) { .bubble.fresh { animation: none; } }

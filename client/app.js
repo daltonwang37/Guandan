@@ -3,12 +3,13 @@
    online (a room on the game server, friends on their own phones). */
 (function () {
   'use strict';
-  var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio;
+  var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio, T = window.GuandanBanter;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
   var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0, seenTribute = 0;
   // Level names come from the bots module, so a new level shows up everywhere without changes here.
   function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || (k ? k.charAt(0).toUpperCase() + k.slice(1) : ''); }
+  var bubbles = {}, bubbleTimer = null; // seat -> { text, until }: computer players' table talk
 
   function h(tag, attrs, kids) {
     var e = document.createElement(tag);
@@ -114,7 +115,28 @@
   }
 
   // ---------- controllers ----------
-  function stopCtrl() { A.setMusic(false); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
+  // ---------- table talk ----------
+  function chatterOn() { return store('gd.quiet') !== '1'; }
+  // Called just before the view that goes with the line arrives, so it does not render itself.
+  function showSay(line) {
+    if (!line || !chatterOn()) return;
+    bubbles[line.seat] = { text: line.text, at: Date.now(), until: Date.now() + 4200 };
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(function () { bubbles = {}; if (view) renderGame(); }, 4300);
+  }
+  function bubbleFor(s) {
+    var b = bubbles[s];
+    return b && b.until > Date.now() && view && s !== view.seat ? b : null;
+  }
+  function bubbleEl(b) { return h('div', { class: 'bubble' + (Date.now() - b.at < 400 ? ' fresh' : ''), role: 'status', text: b.text }); }
+  function chatterQuote() {
+    var lines = Object.keys(bubbles).map(Number).filter(bubbleFor).map(function (s) {
+      return h('p', { class: 'quote', text: view.seats[s].name + ' 🤖 “' + bubbles[s].text + '”' });
+    });
+    return lines.length ? h('div', null, lines) : null;
+  }
+
+  function stopCtrl() { A.setMusic(false); bubbles = {}; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
 
   function startLocal(seats, savedJson) {
     stopCtrl();
@@ -122,6 +144,11 @@
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
     if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); }
     dismissedResult = 0;
+    function apply(s, a) {
+      var before = T.snapshot(state), r = G.applyAction(state, s, a || { type: 'pass' });
+      if (r.ok) showSay(T.react(before, state, s, a, state.banter || (state.banter = {})));
+      return r;
+    }
     function emit() {
       store('gd.local', state.phase === 'gameOver' ? null : JSON.stringify(state));
       onView(G.viewFor(state, 0));
@@ -129,14 +156,14 @@
       var bots = G.pendingSeats(state).filter(function (s) { return state.seats[s].type === 'bot'; });
       if (bots.length) timer = setTimeout(function () {
         var s = bots[0], a = B.decide(state, s, state.seats[s].skill);
-        var r = G.applyAction(state, s, a);
-        if (!r.ok) G.applyAction(state, s, { type: 'pass' });
+        var r = apply(s, a);
+        if (!r.ok) apply(s, { type: 'pass' });
         emit();
       }, state.phase === 'return' ? 500 : 850);
     }
     ctrl = {
       mode: 'local',
-      act: function (a) { var r = G.applyAction(state, 0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
+      act: function (a) { var r = apply(0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
       canSetSkill: function () { return true; },
       setSkill: function (seat, skill) {
         if (!G.setSkill(state, seat, skill, skillLabel(skill))) return;
@@ -170,6 +197,7 @@
         var m = JSON.parse(ev.data);
         if (m.t === 'room') { room = m.room; store('gd.room', room.code); if (!room.started) showLobby(); }
         else if (m.t === 'view') { onView(m.view); }
+        else if (m.t === 'say') { showSay(m); }
         else if (m.t === 'error') {
           if (m.fatal) { store('gd.room', null); closed = true; ws.close(); if (!quiet) { showMenu(); toast(m.msg); } else showMenu(); }
           else toast(m.msg);
@@ -276,7 +304,12 @@
   }
   function seatEl(s, pos, maxW) {
     var winning = view.trick && view.trick.last && view.trick.last.seat === s;
-    return h('div', { class: 'seat ' + pos }, [plateEl(s), playedEl(view.lastAct[s], winning, maxW)]);
+    var b = bubbleFor(s);
+    return h('div', { class: 'seat ' + pos }, [
+      h('div', { class: 'platewrap' }, [plateEl(s), b && pos !== 'top' ? bubbleEl(b) : null]),
+      playedEl(view.lastAct[s], winning, maxW),
+      b && pos === 'top' ? bubbleEl(b) : null // partner across: under their cards, in the open middle of the table
+    ]);
   }
 
   function pendingReturn() {
@@ -481,6 +514,7 @@
         return h('li', { class: 'big' }, [v.seats[s].name + (s === v.seat ? ' (you)' : '') + (tied ? ' · still holding cards' : '') + ' ', teamTag(G.team(s), myTeam)]);
       })),
       detail ? h('p', { text: detail }) : null,
+      chatterQuote(),
       r.note ? h('p', { text: r.note }) : null,
       r.gameOver
         ? h('div', { class: 'row' }, [h('button', { class: 'btn', text: 'Menu', onclick: function () { ctrl.leave(); } }), canNext ? h('button', { class: 'btn primary', id: 'btn-again', text: 'Play again', onclick: function () { ctrl.restart(); } }) : null])
@@ -524,6 +558,9 @@
       h('div', null, v.log.slice(-12).reverse().map(function (l) { return h('div', { class: 'logline', text: l.msg }); })),
       h('button', { class: 'btn', text: 'How to play', onclick: showRules }),
       h('button', { class: 'btn', id: 'sound-menu', text: A.icon() + ' ' + A.label() + ' (tap to change)', onclick: function (e) { A.cycle(); e.currentTarget.textContent = A.icon() + ' ' + A.label() + ' (tap to change)'; renderGame(); } }),
+      h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
+        store('gd.quiet', chatterOn() ? '1' : null); if (!chatterOn()) bubbles = {}; showGameMenu();
+      } }),
       h('button', { class: 'btn', text: ctrl.mode === 'local' ? 'Save and go to menu' : 'Leave room', onclick: function () { ctrl.leave(); } }),
       h('button', { class: 'btn primary', text: 'Back to the table', onclick: closeOverlay })
     ]);
