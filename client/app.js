@@ -37,7 +37,7 @@
     if (location.protocol.indexOf('http') !== 0) return cb(false);
     fetch('health').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       serverBase = j && j.guandan ? '' : null; cb(serverBase !== null);
-    }).catch(function () { cb(false); });
+    }).catch(function () { cb(false, true); }); // no answer at all: the phone is offline
   }
 
   // ---------- menu ----------
@@ -81,9 +81,15 @@
       h('button', { class: 'btn', text: 'How to play', onclick: showRules })
     ]));
     function val(id) { return document.getElementById(id).value; }
-    probeServer(function (ok) {
+    probeServer(function fillOnline(ok, offline) {
       var note = document.getElementById('online-note');
       if (!note) return;
+      if (offline) {
+        // Saved copy of the game, no internet: solo play works, rooms come back with the connection.
+        note.textContent = 'You are offline. Playing against the computer works without internet. Online rooms come back when you reconnect.';
+        addEventListener('online', function retry() { removeEventListener('online', retry); if (document.getElementById('online-note') === note) probeServer(fillOnline); });
+        return;
+      }
       if (!ok) { note.textContent = 'Online rooms need the Guandan game server. This page is running without one, so only play against the computer is available here.'; return; }
       note.textContent = 'Create a room and share the code. Empty seats are filled by computer players.';
       var code = h('input', { type: 'text', id: 'room-code', maxlength: '4', placeholder: 'Room code', autocapitalize: 'characters', autocomplete: 'off', value: (new URLSearchParams(location.search).get('room') || '').toUpperCase() });

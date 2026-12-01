@@ -9,6 +9,8 @@ Phone-first web game for the Chinese card game Guandan (掼蛋), four players in
 - `server/server.js` local Node server for development
 - `worker/index.js` + `wrangler.jsonc` production hosting on Cloudflare Workers, one Durable Object per room
 - `test/engine.test.js` rule tests and bot-vs-bot full matches
+- `client/sw.js`, `client/manifest.webmanifest`, `client/icons/` offline play and home screen install: after one visit
+  the phone keeps a copy of the game, so play against the computer works with no internet; online rooms always use the network
 
 ```
 npm install

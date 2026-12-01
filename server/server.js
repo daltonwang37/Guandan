@@ -36,6 +36,13 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
     return res.end(fs.readFileSync(path.join(__dirname, '../dist/index.html')));
   }
+  // Offline support files: service worker, install manifest and home screen icons.
+  const types = { '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.png': 'image/png' };
+  const file = /^\/(sw\.js|manifest\.webmanifest|icons\/[a-z0-9-]+\.png)$/.test(url) && path.join(__dirname, '../dist', url);
+  if (file && fs.existsSync(file)) {
+    res.writeHead(200, { 'content-type': types[path.extname(file)], 'cache-control': 'no-cache' });
+    return res.end(fs.readFileSync(file));
+  }
   res.writeHead(404); res.end('Not found');
 });
 
