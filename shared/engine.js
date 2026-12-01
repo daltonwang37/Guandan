@@ -379,12 +379,14 @@
     var doubleDown = team(prev[1]) === team(first);
     var payers = doubleDown ? [prev[2], prev[3]] : [prev[3]];
     var receivers = doubleDown ? [prev[0], prev[1]] : [prev[0]];
-    var bigJokers = 0;
-    payers.forEach(function (p) { state.hands[p].forEach(function (c) { if (c.rank === BJ) bigJokers++; }); });
-    if (bigJokers >= 2) {
-      // Anti-tribute: the payers hold both big jokers, so no tribute this hand.
-      log(state, 'Tribute refused: ' + payers.map(function (p) { return seatName(state, p); }).join(' and ') + ' hold both big jokers.');
-      state.tribute = { anti: true, gifts: [] };
+    // Anti-tribute (抗贡): the player(s) who owe tribute hold both big jokers between them
+    // (in a double tribute one may hold both, or each may hold one). No tribute, first place leads.
+    var holders = [];
+    payers.forEach(function (p) { state.hands[p].forEach(function (c) { if (c.rank === BJ) holders.push(p); }); });
+    if (holders.length >= 2) {
+      var who = holders[0] === holders[1] ? seatName(state, holders[0]) + ' holds' : seatName(state, holders[0]) + ' and ' + seatName(state, holders[1]) + ' hold';
+      log(state, 'Anti-tribute (抗贡): ' + who + ' both big jokers, so no tribute this hand. ' + seatName(state, first) + ' (first place) leads.');
+      state.tribute = { anti: true, gifts: [], payers: payers, jokerHolders: holders, leader: first };
       beginPlay(state, first);
       return;
     }
@@ -406,17 +408,19 @@
       gft.returned = null;
       log(state, seatName(state, gft.from) + ' gives ' + cardName(gft.card) + ' as tribute to ' + seatName(state, gft.to) + '.');
     });
-    state.tribute = { anti: false, gifts: gifts, leader: gifts[0].from };
+    state.tribute = { anti: false, gifts: gifts, payers: payers, leader: gifts[0].from };
     state.phase = 'return';
     state.turn = null;
   }
 
-  // RULE GUESS: the returned card must be 10 or lower in natural rank (rules.returnTributeMaxRank);
-  // if the receiver has no such card, any card may be returned.
+  // The returned card must be 10 or lower in natural rank (rules.returnTributeMaxRank).
+  // If the receiver has no such card, they return their lowest card (competition rule).
   function returnOptions(hand, level, rules) {
     var max = (rules || DEFAULT_RULES).returnTributeMaxRank;
     var low = hand.filter(function (c) { return !isJoker(c) && c.rank <= max; });
-    return low.length ? low : hand.slice();
+    if (low.length) return low;
+    var min = Math.min.apply(null, hand.map(function (c) { return value(c, level); }));
+    return hand.filter(function (c) { return value(c, level) === min; });
   }
 
   function beginPlay(state, leader) {
@@ -457,7 +461,7 @@
       var hand = state.hands[seat];
       var card = hand.find(function (c) { return c.id === action.card; });
       if (!card) return err('That card is not in your hand.');
-      if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of 10 or lower.');
+      if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of ' + rankName(state.rules.returnTributeMaxRank) + ' or lower (or your lowest card if you have none).');
       removeCards(hand, [card.id]);
       state.hands[gift.from].push(card);
       state.hands[gift.from] = sortCards(state.hands[gift.from], state.level);
@@ -608,8 +612,13 @@
       finished: state.finished.slice(),
       tribute: state.tribute ? {
         anti: state.tribute.anti,
+        payers: state.tribute.payers || [],
+        jokerHolders: state.tribute.jokerHolders || [],
+        leader: state.tribute.leader,
         gifts: state.tribute.gifts.map(function (g) { return { from: g.from, to: g.to, card: g.card, returned: g.returned ? (g.to === seat || g.from === seat ? g.returned : true) : null }; })
       } : null,
+      // true until the first card of the hand is played
+      fresh: state.phase === 'play' && state.hands.every(function (h) { return h.length === 27; }),
       result: state.result,
       winner: state.winner,
       log: state.log.slice(-30)
@@ -617,6 +626,7 @@
   }
 
   return {
+    setupTribute: setupTribute, // exported for tests
     DEFAULT_RULES: DEFAULT_RULES, SJ: SJ, BJ: BJ, LEVEL_VALUE: LEVEL_VALUE, SUIT_SYMBOL: SUIT_SYMBOL,
     rng: rng, makeDeck: makeDeck, isJoker: isJoker, isWild: isWild, value: value,
     sortCards: sortCards, rankName: rankName, cardName: cardName, comboName: comboName,

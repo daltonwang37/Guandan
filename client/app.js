@@ -6,7 +6,7 @@
   var G = window.Guandan, B = window.GuandanBots;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
-  var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0;
+  var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0, seenTribute = 0;
   var SKILL_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 
   function h(tag, attrs, kids) {
@@ -105,7 +105,8 @@
         'Bombs beat everything: four or more of a kind, a straight flush, or all four jokers.',
         'The level card ranks just below the jokers. The heart level card (gold) is wild.',
         'The winning team goes up 1 to 3 levels. Pass level A to win the match.',
-        'The loser of a hand gives their best card to the winner, who returns a card of 10 or lower.'
+        'The loser of a hand gives their best card (not the wild) to the winner, who returns a card of 10 or lower. If one team finishes 3rd and 4th, both pay, and the bigger card goes to first place.',
+        'Anti-tribute (抗贡): if the player(s) who owe tribute hold both big jokers, no tribute is paid and first place leads.'
       ].map(function (t) { return h('li', { text: t }); })),
       h('button', { class: 'btn primary', text: 'Close', onclick: closeOverlay })
     ]);
@@ -286,6 +287,37 @@
     renderGame();
     if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
+    // announce an anti-tribute once per hand, to every player
+    if (v.tribute && v.tribute.anti && v.fresh && seenTribute !== v.handNo) {
+      seenTribute = v.handNo;
+      showAntiTribute();
+    }
+  }
+
+  function who(s) { return s === view.seat ? 'You' : view.seats[s].name; }
+  function tributeSummary(v) {
+    var t = v.tribute;
+    if (!t) return '';
+    if (t.anti) return '抗贡 Anti-tribute: no tribute this hand. ' + who(t.leader) + (t.leader === v.seat ? ' lead.' : ' leads.');
+    return t.gifts.map(function (g) {
+      var back = g.returned && g.returned !== true ? ', got back ' + G.cardName(g.returned) : '';
+      if (g.to === v.seat && !g.returned) return 'Tribute from ' + who(g.from) + ': ' + G.cardName(g.card) + ' (marked 贡 in your hand)';
+      return who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + who(g.to) + back;
+    }).join(' · ');
+  }
+  function showAntiTribute() {
+    var v = view, t = v.tribute, hs = t.jokerHolders || [];
+    var holder = hs.length && hs[0] === hs[1]
+      ? (hs[0] === v.seat ? 'You hold' : v.seats[hs[0]].name + ' holds') + ' both big jokers'
+      : hs.map(who).join(' and ') + ' hold one big joker each';
+    overlay([
+      h('div', { class: 'anti-badge', text: '抗贡' }),
+      h('h2', { text: 'Anti-tribute! No tribute this hand' }),
+      h('p', { class: 'big', text: holder + ', so the tribute is refused.' }),
+      h('p', { text: t.payers.length === 2 ? 'In a double tribute, the two losing players can refuse when they hold both big jokers between them.' : 'The player in last place can refuse to pay tribute when they hold both big jokers.' }),
+      h('p', { class: 'big', text: (t.leader === v.seat ? 'You lead' : v.seats[t.leader].name + ' (first place last hand) leads') + ' the first trick.' }),
+      h('button', { class: 'btn primary', text: 'Got it', onclick: closeOverlay })
+    ], 'anti');
   }
 
   function renderGame() {
@@ -309,8 +341,9 @@
       if (!all.length) { info = 'Not a valid combination'; bad = true; }
       else if (!legal.length && myTurn) { info = G.comboName(all[all.length - 1]) + ' does not beat the play'; bad = true; }
       else info = (legal.length ? legal : all).map(G.comboName).join(' or ');
-    } else if (v.tribute && v.tribute.gifts.length && v.phase === 'return') {
-      info = v.tribute.gifts.map(function (g) { return v.seats[g.from].name + ' gave ' + G.cardName(g.card) + ' to ' + v.seats[g.to].name; }).join(' · ');
+    } else if (v.tribute && (v.phase === 'return' || v.fresh)) {
+      // keep the tribute (or anti-tribute) visible until the first card of the hand is played
+      info = tributeSummary(v);
     }
 
     var game = h('div', { class: 'screen', id: 'game' }, [
@@ -328,7 +361,7 @@
           h('div', { class: 'status' + (you ? ' you' : ''), id: 'status', text: status, 'aria-live': 'polite' })
         ])
       ]),
-      h('div', { class: 'selinfo' + (bad ? ' bad' : ''), id: 'selinfo', text: info }),
+      h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
       h('div', { class: 'handwrap' }, [handEl(W, ret)]),
       ret ? h('div', { class: 'actions' }, [
         h('span'), h('span'),
@@ -370,6 +403,8 @@
         e.setAttribute('role', 'button'); e.tabIndex = 0;
         if (selected[c.id]) e.classList.add('sel');
         if (options && options.indexOf(c) < 0) e.classList.add('dim');
+        // mark the tribute card you just received until you have given the return tribute
+        if (ret && ret.card && ret.card.id === c.id) { e.classList.add('tribute'); e.appendChild(h('span', { class: 'gong', text: '贡' })); e.setAttribute('aria-label', G.cardName(c) + ', tribute card received'); }
         e.addEventListener('click', function () { toggle(c, !!ret); });
         e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(c, !!ret); } });
         hand.appendChild(e);
