@@ -3,7 +3,7 @@
 Phone-first web game for the Chinese card game Guandan (掼蛋), four players in two partnerships.
 
 - `shared/engine.js` rules engine (pure, runs in browser and Node)
-- `shared/bots.js` computer players: easy, normal, hard
+- `shared/bots.js` computer players: easy, normal, hard, expert
 - `client/` the page (menu, lobby, table); `client/audio.js` sound effects and music, synthesised with Web Audio (no audio files)
 - `server/room.js` one online room (lobby, seats, game, bots, turn timers); the server owns the game state
 - `server/server.js` local Node server for development

@@ -109,6 +109,14 @@ console.log('normal vs easy wins:', wins);
 wins = [0, 0];
 for (let s = 1; s <= N; s++) { const g = playGame(s + 900, ['hard', 'normal', 'hard', 'normal']); wins[g.winner]++; }
 console.log('hard vs normal wins:', wins);
+// expert vs hard, each team taking each side of the same deals
+wins = [0, 0];
+for (let s = 1; s <= 15; s++) {
+  if (playGame(s + 1300, ['expert', 'hard', 'expert', 'hard']).winner === 0) wins[0]++; else wins[1]++;
+  if (playGame(s + 1300, ['hard', 'expert', 'hard', 'expert']).winner === 1) wins[0]++; else wins[1]++;
+}
+console.log('expert vs hard wins:', wins);
+assert(wins[0] > wins[1] * 2, 'expert should clearly beat hard');
 console.log('all tests passed');
 // level A: win, fail, and drop after three failures
 {
