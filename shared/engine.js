@@ -625,6 +625,15 @@
     };
   }
 
+  // Change a computer player's skill level mid-game. `label` is the name shown in the log.
+  function setSkill(state, seat, skill, label) {
+    var s = state.seats[seat];
+    if (!s || s.type !== 'bot' || !skill || s.skill === skill) return false;
+    s.skill = skill;
+    log(state, seatName(state, seat) + ' now plays at ' + (label || skill) + ' level.');
+    return true;
+  }
+
   return {
     setupTribute: setupTribute, // exported for tests
     DEFAULT_RULES: DEFAULT_RULES, SJ: SJ, BJ: BJ, LEVEL_VALUE: LEVEL_VALUE, SUIT_SYMBOL: SUIT_SYMBOL,
@@ -633,6 +642,6 @@
     classify: classify, beats: beats, isBomb: isBomb, strength: strength, candidates: candidates,
     groupHand: groupHand, team: team, partner: partner, createGame: createGame, startHand: startHand,
     applyAction: applyAction, legalCombos: legalCombos, mustBeat: mustBeat, returnOptions: returnOptions,
-    pendingSeats: pendingSeats, viewFor: viewFor, highestTributeCard: highestTributeCard
+    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, highestTributeCard: highestTributeCard
   };
 });

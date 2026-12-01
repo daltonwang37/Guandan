@@ -132,3 +132,6 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .logline { font-size: 13px; color: var(--ink-dim); }
 @media (max-height: 640px) { .handwrap { height: 200px; } .played { min-height: 38px; } }
 @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+.plate .sk { font-size: 10px; font-weight: 700; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.04em; }
+.botlevels { display: flex; flex-direction: column; gap: 6px; }
+.botlevels .seatrow { min-height: 44px; }

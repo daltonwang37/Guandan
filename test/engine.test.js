@@ -174,3 +174,26 @@ console.log('level A tests passed');
   eq(G.returnOptions(big, 2, G.DEFAULT_RULES).map(c => c.rank).join(), '11,11');
 }
 console.log('tribute tests passed');
+
+// ---- changing a computer player's level mid-game ----
+{
+  const { Room, newRoomData } = require('../server/room');
+  const sent = [];
+  const room = new Room(newRoomData('ABCD'), { send: (t, m) => sent.push([t, m]), online: () => true, kickOthers() {}, changed() {}, destroy() {} });
+  room.onMessage('hosttoken1', { t: 'create', name: 'Host' });
+  room.onMessage('guesttoken', { t: 'join', name: 'Guest' });
+  room.onMessage('hosttoken1', { t: 'start' });
+  const bot = room.data.seats.findIndex((s) => s.type === 'bot');
+  room.onMessage('guesttoken', { t: 'setSkill', seat: bot, skill: 'hard' });
+  assert.strictEqual(room.data.game.seats[bot].skill, 'normal', 'guest cannot change levels');
+  room.onMessage('hosttoken1', { t: 'setSkill', seat: bot, skill: 'hard' });
+  assert.strictEqual(room.data.game.seats[bot].skill, 'hard', 'host changes level mid-game');
+  assert.strictEqual(room.data.seats[bot].skill, 'hard');
+  assert(room.data.deadlines.every((x) => x.kind !== 'bot' || x.seat !== bot || x.skill === 'hard'), 'pending bot move uses new level');
+  assert(/now plays at Hard level/.test(room.data.game.log.slice(-1)[0].msg));
+  room.onMessage('hosttoken1', { t: 'setSkill', seat: 0, skill: 'easy' });
+  assert.strictEqual(room.data.game.seats[0].type, 'human', 'cannot set a level on a person');
+  room.onMessage('hosttoken1', { t: 'setSkill', seat: bot, skill: 'bogus' });
+  assert.strictEqual(room.data.game.seats[bot].skill, 'hard', 'unknown level ignored');
+  console.log('ok - mid-game level changes');
+}

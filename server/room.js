@@ -19,6 +19,7 @@ const IDLE_MS = 6 * 3600e3;
 function newRoomData(code) {
   return { code, host: null, players: {}, seats: [0, 1, 2, 3].map(() => ({ type: 'open' })), game: null, deadlines: [], touched: Date.now() };
 }
+function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || k.charAt(0).toUpperCase() + k.slice(1); }
 function cleanName(n) { return String(n || 'Player').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Player'; }
 
 class Room {
@@ -128,7 +129,7 @@ class Room {
     if (m.t === 'leave') {
       delete d.players[token];
       if (mySeat >= 0) {
-        if (d.game) { d.seats[mySeat] = { type: 'bot', skill: 'normal', name: d.seats[mySeat].name }; d.game.seats[mySeat].type = 'bot'; }
+        if (d.game) { d.seats[mySeat] = { type: 'bot', skill: 'normal', name: d.seats[mySeat].name }; d.game.seats[mySeat].type = 'bot'; d.game.seats[mySeat].skill = 'normal'; }
         else d.seats[mySeat] = { type: 'open' };
       }
       if (isHost) d.host = Object.keys(d.players)[0] || null;
@@ -143,6 +144,15 @@ class Room {
         : a.type === 'return' ? { type: 'return', card: Number(a.card) } : { type: a.type === 'next' ? 'next' : 'pass' };
       const res = G.applyAction(d.game, mySeat, act);
       if (!res.ok) return this.fail(token, res.error);
+      return this.advance();
+    }
+    if (m.t === 'setSkill') {
+      // the host can change a computer player's level at any time, before or during the game
+      if (!isHost) return this.fail(token, 'Only the host can change computer levels.');
+      const s = d.seats[m.seat];
+      if (!s || s.type !== 'bot' || !B.SKILLS.includes(m.skill) || s.skill === m.skill) return;
+      s.skill = m.skill;
+      if (d.game) G.setSkill(d.game, m.seat, m.skill, skillLabel(m.skill));
       return this.advance();
     }
     if (m.t === 'restart') { if (isHost && d.game && d.game.phase === 'gameOver') this.startGame(); return; }

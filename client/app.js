@@ -7,7 +7,8 @@
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
   var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0, seenTribute = 0;
-  var SKILL_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+  // Level names come from the bots module, so a new level shows up everywhere without changes here.
+  function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || (k ? k.charAt(0).toUpperCase() + k.slice(1) : ''); }
 
   function h(tag, attrs, kids) {
     var e = document.createElement(tag);
@@ -41,7 +42,7 @@
   // ---------- menu ----------
   function skillSelect(id, val) {
     var s = h('select', { id: id });
-    B.SKILLS.forEach(function (k) { s.appendChild(h('option', { value: k, text: SKILL_LABEL[k], selected: k === val ? '' : null })); });
+    B.SKILLS.forEach(function (k) { s.appendChild(h('option', { value: k, text: skillLabel(k), selected: k === val ? '' : null })); });
     return s;
   }
   function showMenu() {
@@ -136,6 +137,12 @@
     ctrl = {
       mode: 'local',
       act: function (a) { var r = G.applyAction(state, 0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
+      canSetSkill: function () { return true; },
+      setSkill: function (seat, skill) {
+        if (!G.setSkill(state, seat, skill, skillLabel(skill))) return;
+        store('gd.sk' + seat, skill); // the next solo game starts with the same levels
+        emit();
+      },
       stop: function () { clearTimeout(timer); },
       leave: function () { showMenu(); },
       restart: function () { store('gd.local', null); startLocal(state.seats); }
@@ -179,6 +186,8 @@
     ctrl = {
       mode: 'online', send: send,
       act: function (a) { send({ t: 'act', action: a }); return true; },
+      canSetSkill: function () { return !!(room && room.you && room.you.isHost); },
+      setSkill: function (seat, skill) { send({ t: 'setSkill', seat: seat, skill: skill }); },
       stop: function () { closed = true; try { ws.close(); } catch (e) {} },
       leave: function () { send({ t: 'leave' }); store('gd.room', null); setTimeout(showMenu, 50); },
       restart: function () { send({ t: 'restart' }); }
@@ -192,7 +201,7 @@
     var me = room.you;
     var rows = room.seats.map(function (s, i) {
       var label = s.type === 'human' ? s.name + (i === me.seat ? ' (you)' : '') + (s.connected ? '' : ' · offline')
-        : s.type === 'bot' ? (me.isHost ? 'Computer' : 'Computer · ' + SKILL_LABEL[s.skill]) : 'Open seat';
+        : s.type === 'bot' ? (me.isHost ? 'Computer' : 'Computer · ' + skillLabel(s.skill)) : 'Open seat';
       var controls = [];
       if (s.type !== 'human') {
         if (i !== me.seat) controls.push(h('button', { class: 'btn small', text: 'Sit', onclick: function () { ctrl.send({ t: 'sit', seat: i }); } }));
@@ -200,7 +209,7 @@
           var sel = h('select', { id: 'seat-kind-' + i, 'aria-label': 'Seat ' + (i + 1), onchange: function () {
             ctrl.send({ t: 'setSeat', seat: i, kind: sel.value === 'open' ? 'open' : 'bot', skill: sel.value });
           } });
-          [['open', 'Open'], ['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']].forEach(function (o) {
+          [['open', 'Open']].concat(B.SKILLS.map(function (k) { return [k, skillLabel(k)]; })).forEach(function (o) {
             sel.appendChild(h('option', { value: o[0], text: o[1], selected: (s.type === 'open' ? 'open' : s.skill) === o[0] ? '' : null }));
           });
           controls.push(sel);
@@ -259,6 +268,7 @@
     var place = view.finished.indexOf(s);
     var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (view.turn === s ? ' turn' : '') + (seat.connected === false ? ' off' : '') }, [
       h('span', { class: 'nm', text: seat.name + (seat.type === 'bot' ? ' 🤖' : '') }),
+      seat.type === 'bot' && seat.skill ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
       place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
         : h('span', { class: 'cnt' + (cnt != null && cnt <= 5 ? ' low' : ''), text: cnt == null ? '10+' : String(cnt) })
     ]);
@@ -280,6 +290,11 @@
   function onView(v) {
     var prev = view;
     view = v;
+    // tell everyone at the table when a computer player's level changes
+    if (prev && prev.seats && prev.handNo === v.handNo) {
+      var changed = v.seats.filter(function (s, i) { return s.type === 'bot' && prev.seats[i] && prev.seats[i].type === 'bot' && prev.seats[i].skill !== s.skill; });
+      if (changed.length) setTimeout(function () { toast(changed.map(function (s) { return s.name + ' is now ' + skillLabel(s.skill); }).join('. ') + '.'); }, 0);
+    }
     // keep only selections still in hand
     var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
     Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
@@ -473,11 +488,28 @@
   }
   function showPeekBar() { toast('Open the menu (☰) to bring the result back.'); }
 
+  // Computer player levels, changeable mid-game (solo, or by the host of an online room).
+  function botLevels(v) {
+    var bots = [1, 2, 3].map(function (d) { return (v.seat + d) % 4; }).filter(function (s) { return v.seats[s].type === 'bot'; });
+    if (!bots.length) return null;
+    var can = ctrl.canSetSkill();
+    var where = function (s) { return s === G.partner(v.seat) ? 'partner' : (s === (v.seat + 1) % 4 ? 'right' : 'left'); };
+    return h('div', { class: 'botlevels' }, [h('p', { text: can ? 'Computer players' : 'Computer players (the host can change levels)' })].concat(bots.map(function (s) {
+      var seat = v.seats[s], id = 'lvl-seat-' + s;
+      var who = h('label', { for: id, class: 'who' }, [h('span', { class: 'tag t' + (G.team(s) === G.team(v.seat) ? 0 : 1), text: where(s) }), ' ' + seat.name]);
+      if (!can) return h('div', { class: 'seatrow' }, [who, h('span', { id: id, text: skillLabel(seat.skill) })]);
+      var sel = h('select', { id: id, onchange: function () { ctrl.setSkill(s, sel.value); } });
+      B.SKILLS.forEach(function (k) { sel.appendChild(h('option', { value: k, text: skillLabel(k), selected: k === seat.skill ? '' : null })); });
+      return h('div', { class: 'seatrow' }, [who, sel]);
+    })));
+  }
+
   function showGameMenu() {
     var v = view;
     overlay([
       h('h2', { text: 'Game menu' }),
       (v.phase === 'handOver' || v.phase === 'gameOver') ? h('button', { class: 'btn primary', text: 'Show hand result', onclick: function () { dismissedResult = 0; showResult(); } }) : null,
+      botLevels(v),
       h('p', { text: 'Recent plays' }),
       h('div', null, v.log.slice(-12).reverse().map(function (l) { return h('div', { class: 'logline', text: l.msg }); })),
       h('button', { class: 'btn', text: 'How to play', onclick: showRules }),
