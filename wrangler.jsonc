@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers config. Deploy with `npm run deploy` (needs a Cloudflare login).
+  "name": "guandan",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-04-01",
+  "build": { "command": "node build.js" },
+  "assets": { "directory": "./dist", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GuandanRoom" }] },
+  // SQLite-backed Durable Objects are the kind available on the free plan.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GuandanRoom"] }]
+}

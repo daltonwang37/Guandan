@@ -27,6 +27,5 @@ Switches live in `DEFAULT_RULES` in `shared/engine.js`.
 10. Online turn timer is 30 seconds: pass when following, lowest card when leading. `turnTimerSec`
 
 ## Not built yet
-- Hosting for the online server (it runs locally with `npm start`).
 - Played-cards history view, sound, animations.
 - The "all aces finishing play demotes the A team" variant.

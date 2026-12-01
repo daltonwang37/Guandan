@@ -148,7 +148,15 @@
     if (!token) { token = Math.random().toString(36).slice(2) + Date.now().toString(36); store('gd.token', token); }
     var ws, closed = false, retries = 0, quiet = first.quiet;
     function connect(msg) {
-      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws');
+      if (msg.t === 'create' && !msg.code) {
+        // ask the server for a free room code first; the code decides which room we connect to
+        fetch('new').then(function (r) { return r.json(); }).then(function (j) {
+          if (!j.code) throw new Error('no code');
+          msg.code = j.code; if (!closed) connect(msg);
+        }).catch(function () { showMenu(); toast('Could not create a room. Try again.'); });
+        return;
+      }
+      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws?room=' + encodeURIComponent(msg.code));
       ws.onopen = function () { retries = 0; send(msg); };
       ws.onmessage = function (ev) {
         var m = JSON.parse(ev.data);

@@ -5,14 +5,25 @@ Phone-first web game for the Chinese card game Guandan (掼蛋), four players in
 - `shared/engine.js` rules engine (pure, runs in browser and Node)
 - `shared/bots.js` computer players: easy, normal, hard
 - `client/` the page (menu, lobby, table)
-- `server/server.js` online rooms over WebSocket; the server owns the game state
+- `server/room.js` one online room (lobby, seats, game, bots, turn timers); the server owns the game state
+- `server/server.js` local Node server for development
+- `worker/index.js` + `wrangler.jsonc` production hosting on Cloudflare Workers, one Durable Object per room
 - `test/engine.test.js` rule tests and bot-vs-bot full matches
 
 ```
 npm install
 npm test
-npm start        # http://localhost:8080
+npm start        # http://localhost:8080 (Node)
+npm run dev:cf   # http://localhost:8787 (Cloudflare runtime, local)
+npm run deploy   # publish to Cloudflare (needs `wrangler login` or CLOUDFLARE_API_TOKEN)
 ```
+
+## Hosting on Cloudflare
+
+Runs on the Workers Free plan. Each room is a SQLite-backed Durable Object; sockets hibernate and
+timers are alarms, so idle rooms use no compute. To deploy from GitHub with no local tools, in the
+Cloudflare dashboard choose Workers & Pages, Create, Import a repository, pick this repository,
+and keep the defaults (deploy command `npx wrangler deploy`). Every push to `main` then redeploys.
 
 `npm run build` writes `dist/index.html` (served by the server) and `dist/guandan.html`
 (self-contained page, play against the computer only). See RULES.md for rule choices.
