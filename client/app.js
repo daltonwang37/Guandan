@@ -1,0 +1,448 @@
+/* Guandan client: menu, online lobby and the table. Works in two modes:
+   local (engine runs in the page, computer players fill three seats) and
+   online (a room on the game server, friends on their own phones). */
+(function () {
+  'use strict';
+  var G = window.Guandan, B = window.GuandanBots;
+  var app = document.getElementById('app');
+  var ctrl = null, view = null, room = null;
+  var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0;
+  var SKILL_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+
+  function h(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'class') e.className = attrs[k];
+      else if (k === 'text') e.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+  function toast(msg) {
+    var old = app.querySelector('.toast'); if (old) old.remove();
+    var t = h('div', { class: 'toast', role: 'alert', text: msg });
+    app.appendChild(t);
+    setTimeout(function () { t.remove(); }, 2600);
+  }
+  function teamTag(t, mine) { return h('span', { class: 'tag t' + (t === mine ? 0 : 1), text: t === mine ? 'Your team' : 'Opponents' }); }
+
+  // ---------- online availability ----------
+  var serverBase = null; // '' when the page is served by the game server
+  function probeServer(cb) {
+    if (location.protocol.indexOf('http') !== 0) return cb(false);
+    fetch('health').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      serverBase = j && j.guandan ? '' : null; cb(serverBase !== null);
+    }).catch(function () { cb(false); });
+  }
+
+  // ---------- menu ----------
+  function skillSelect(id, val) {
+    var s = h('select', { id: id });
+    B.SKILLS.forEach(function (k) { s.appendChild(h('option', { value: k, text: SKILL_LABEL[k], selected: k === val ? '' : null })); });
+    return s;
+  }
+  function showMenu() {
+    stopCtrl();
+    var name = store('gd.name') || '';
+    var saved = store('gd.local');
+    var nameInput = h('input', { type: 'text', id: 'player-name', maxlength: '14', placeholder: 'Your name', value: name, autocomplete: 'off' });
+    function getName() { var n = nameInput.value.trim() || 'You'; store('gd.name', n); return n; }
+    var online = h('div', { class: 'panel', id: 'online-panel' }, [
+      h('h2', { text: 'Play with friends' }),
+      h('p', { id: 'online-note', text: 'Checking for the game server…' })
+    ]);
+    app.replaceChildren(h('div', { class: 'screen menu' }, [
+      h('div', { class: 'brand' }, [h('h1', { text: 'Guandan' }), h('span', { class: 'han', text: '掼蛋' })]),
+      h('p', { class: 'tagline', text: 'Two decks, two teams, bombs welcome. First team to pass level A wins.' }),
+      h('div', { class: 'panel' }, [h('div', { class: 'field' }, [h('label', { for: 'player-name', text: 'Name' }), nameInput])]),
+      h('div', { class: 'panel' }, [
+        h('h2', { text: 'Play against the computer' }),
+        h('div', { class: 'field' }, [h('label', { for: 'sk-partner', text: 'Your partner' }), skillSelect('sk-partner', store('gd.sk2') || 'normal')]),
+        h('div', { class: 'field' }, [h('label', { for: 'sk-right', text: 'Opponent on your right' }), skillSelect('sk-right', store('gd.sk1') || 'normal')]),
+        h('div', { class: 'field' }, [h('label', { for: 'sk-left', text: 'Opponent on your left' }), skillSelect('sk-left', store('gd.sk3') || 'normal')]),
+        h('div', { class: 'row' }, [
+          saved ? h('button', { class: 'btn', id: 'resume', text: 'Resume game', onclick: function () { startLocal(null, saved); } }) : null,
+          h('button', { class: 'btn primary', id: 'start-solo', text: 'New game', onclick: function () {
+            var sk = [null, val('sk-right'), val('sk-partner'), val('sk-left')];
+            [1, 2, 3].forEach(function (i) { store('gd.sk' + i, sk[i]); });
+            startLocal([
+              { type: 'human', name: getName() },
+              { type: 'bot', skill: sk[1], name: 'East' }, { type: 'bot', skill: sk[2], name: 'Partner' }, { type: 'bot', skill: sk[3], name: 'West' }
+            ]);
+          } })
+        ])
+      ]),
+      online,
+      h('button', { class: 'btn', text: 'How to play', onclick: showRules })
+    ]));
+    function val(id) { return document.getElementById(id).value; }
+    probeServer(function (ok) {
+      var note = document.getElementById('online-note');
+      if (!note) return;
+      if (!ok) { note.textContent = 'Online rooms need the Guandan game server. This page is running without one, so only play against the computer is available here.'; return; }
+      note.textContent = 'Create a room and share the code. Empty seats are filled by computer players.';
+      var code = h('input', { type: 'text', id: 'room-code', maxlength: '4', placeholder: 'Room code', autocapitalize: 'characters', autocomplete: 'off', value: (new URLSearchParams(location.search).get('room') || '').toUpperCase() });
+      online.appendChild(h('button', { class: 'btn primary', id: 'create-room', text: 'Create a room', onclick: function () { startOnline({ t: 'create', name: getName() }); } }));
+      online.appendChild(h('div', { class: 'row' }, [code, h('button', { class: 'btn', id: 'join-room', text: 'Join', onclick: function () {
+        var c = code.value.trim().toUpperCase(); if (c.length !== 4) return toast('Enter the 4-letter room code.');
+        startOnline({ t: 'join', code: c, name: getName() });
+      } })]));
+    });
+    var last = store('gd.room');
+    if (last && !showMenu.triedRejoin) { showMenu.triedRejoin = true; probeServer(function (ok) { if (ok) startOnline({ t: 'join', code: last, name: getName(), quiet: true }); }); }
+  }
+
+  function showRules() {
+    overlay([
+      h('h2', { text: 'How to play' }),
+      h('ul', null, [
+        'You and the player across from you are partners. Be the first to play all your cards.',
+        'Lead any combination. Others must beat it with the same kind, higher, or pass.',
+        'Combinations: single, pair, triple, full house, straight of five, three consecutive pairs, two consecutive triples.',
+        'Bombs beat everything: four or more of a kind, a straight flush, or all four jokers.',
+        'The level card ranks just below the jokers. The heart level card (gold) is wild.',
+        'The winning team goes up 1 to 3 levels. Pass level A to win the match.',
+        'The loser of a hand gives their best card to the winner, who returns a card of 10 or lower.'
+      ].map(function (t) { return h('li', { text: t }); })),
+      h('button', { class: 'btn primary', text: 'Close', onclick: closeOverlay })
+    ]);
+  }
+
+  // ---------- controllers ----------
+  function stopCtrl() { if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
+
+  function startLocal(seats, savedJson) {
+    stopCtrl();
+    var state, timer = null;
+    if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
+    if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); }
+    dismissedResult = 0;
+    function emit() {
+      store('gd.local', state.phase === 'gameOver' ? null : JSON.stringify(state));
+      onView(G.viewFor(state, 0));
+      clearTimeout(timer);
+      var bots = G.pendingSeats(state).filter(function (s) { return state.seats[s].type === 'bot'; });
+      if (bots.length) timer = setTimeout(function () {
+        var s = bots[0], a = B.decide(state, s, state.seats[s].skill);
+        var r = G.applyAction(state, s, a);
+        if (!r.ok) G.applyAction(state, s, { type: 'pass' });
+        emit();
+      }, state.phase === 'return' ? 500 : 850);
+    }
+    ctrl = {
+      mode: 'local',
+      act: function (a) { var r = G.applyAction(state, 0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
+      stop: function () { clearTimeout(timer); },
+      leave: function () { showMenu(); },
+      restart: function () { store('gd.local', null); startLocal(state.seats); }
+    };
+    emit();
+  }
+
+  function startOnline(first) {
+    stopCtrl();
+    var token = store('gd.token');
+    if (!token) { token = Math.random().toString(36).slice(2) + Date.now().toString(36); store('gd.token', token); }
+    var ws, closed = false, retries = 0, quiet = first.quiet;
+    function connect(msg) {
+      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws');
+      ws.onopen = function () { retries = 0; send(msg); };
+      ws.onmessage = function (ev) {
+        var m = JSON.parse(ev.data);
+        if (m.t === 'room') { room = m.room; store('gd.room', room.code); if (!room.started) showLobby(); }
+        else if (m.t === 'view') { onView(m.view); }
+        else if (m.t === 'error') {
+          if (m.fatal) { store('gd.room', null); closed = true; ws.close(); if (!quiet) { showMenu(); toast(m.msg); } else showMenu(); }
+          else toast(m.msg);
+        }
+        quiet = false;
+      };
+      ws.onclose = function () {
+        if (closed) return;
+        if (retries++ < 8 && room) setTimeout(function () { connect({ t: 'join', code: room.code, name: store('gd.name') || 'You' }); }, 600 * retries);
+        else { showMenu(); toast('Lost the connection to the game server.'); }
+      };
+    }
+    function send(m) { m.token = token; if (ws.readyState === 1) ws.send(JSON.stringify(m)); }
+    ctrl = {
+      mode: 'online', send: send,
+      act: function (a) { send({ t: 'act', action: a }); return true; },
+      stop: function () { closed = true; try { ws.close(); } catch (e) {} },
+      leave: function () { send({ t: 'leave' }); store('gd.room', null); setTimeout(showMenu, 50); },
+      restart: function () { send({ t: 'restart' }); }
+    };
+    delete first.quiet;
+    connect(first);
+  }
+
+  // ---------- lobby ----------
+  function showLobby() {
+    var me = room.you;
+    var rows = room.seats.map(function (s, i) {
+      var label = s.type === 'human' ? s.name + (i === me.seat ? ' (you)' : '') + (s.connected ? '' : ' · offline')
+        : s.type === 'bot' ? (me.isHost ? 'Computer' : 'Computer · ' + SKILL_LABEL[s.skill]) : 'Open seat';
+      var controls = [];
+      if (s.type !== 'human') {
+        if (i !== me.seat) controls.push(h('button', { class: 'btn small', text: 'Sit', onclick: function () { ctrl.send({ t: 'sit', seat: i }); } }));
+        if (me.isHost) {
+          var sel = h('select', { id: 'seat-kind-' + i, 'aria-label': 'Seat ' + (i + 1), onchange: function () {
+            ctrl.send({ t: 'setSeat', seat: i, kind: sel.value === 'open' ? 'open' : 'bot', skill: sel.value });
+          } });
+          [['open', 'Open'], ['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']].forEach(function (o) {
+            sel.appendChild(h('option', { value: o[0], text: o[1], selected: (s.type === 'open' ? 'open' : s.skill) === o[0] ? '' : null }));
+          });
+          controls.push(sel);
+        }
+      }
+      return h('div', { class: 'seatrow' }, [h('span', { class: 'tag t' + (i % 2), text: i % 2 === 0 ? 'Team A' : 'Team B' }), h('span', { class: 'who', text: label })].concat(controls));
+    });
+    var link = location.origin + location.pathname + '?room=' + room.code;
+    app.replaceChildren(h('div', { class: 'screen menu' }, [
+      h('div', { class: 'panel' }, [
+        h('p', { text: 'Room code' }),
+        h('div', { class: 'code', id: 'room-code-show', text: room.code }),
+        h('button', { class: 'btn small', text: 'Copy invite link', onclick: function () {
+          var done = function () { toast('Invite link copied.'); };
+          try { navigator.clipboard.writeText(link).then(done, function () { toast(link); }); } catch (e) { toast(link); }
+        } })
+      ]),
+      h('div', { class: 'panel' }, [
+        h('h2', { text: 'Seats' }),
+        h('p', { text: 'Partners sit across from each other: seats 1 and 3 against seats 2 and 4. Open seats become Normal computer players when the game starts.' }),
+        h('div', { class: 'seatlist' }, rows)
+      ]),
+      me.isHost ? h('button', { class: 'btn primary', id: 'start-room', text: 'Start game', onclick: function () { ctrl.send({ t: 'start' }); } })
+        : h('p', { class: 'note', text: 'Waiting for the host to start the game.' }),
+      h('button', { class: 'btn', text: 'Leave room', onclick: function () { ctrl.leave(); } })
+    ]));
+  }
+
+  // ---------- table ----------
+  function cardEl(c, cls) {
+    var level = view.level, wild = G.isWild(c, level), joker = G.isJoker(c);
+    var red = c.suit === 'H' || c.suit === 'D';
+    var e = h('div', { class: cls + (joker ? (c.rank === G.BJ ? ' joker-big' : ' joker-small') : (red ? ' red' : '')) + (wild ? ' wild' : '') });
+    var rank = joker ? 'JK' : G.rankName(c.rank), suit = joker ? (c.rank === G.BJ ? '★' : '☆') : G.SUIT_SYMBOL[c.suit];
+    if (cls === 'mini') { e.appendChild(h('span', { text: rank })); e.appendChild(h('span', { class: 's', text: suit })); }
+    else {
+      e.appendChild(h('span', { class: 'corner' }, [rank, h('span', { class: 's', text: suit })]));
+      e.appendChild(h('span', { class: 'pip', text: suit }));
+      if (wild) e.appendChild(h('span', { class: 'lv', text: 'WILD' }));
+      else if (!joker && c.rank === level) e.appendChild(h('span', { class: 'lv', text: 'LEVEL' }));
+    }
+    e.setAttribute('aria-label', G.cardName(c) + (wild ? ', wild' : ''));
+    return e;
+  }
+  function playedEl(act, winning, maxW) {
+    var box = h('div', { class: 'played' + (winning ? ' win' : '') });
+    if (!act) return box;
+    if (act.type === 'pass') { box.appendChild(h('span', { class: 'passed', text: 'Pass' })); return box; }
+    var n = act.cards.length, step = n > 1 ? Math.min(29, (maxW - 27) / (n - 1)) : 0;
+    act.cards.forEach(function (c, i) { var m = cardEl(c, 'mini'); if (i) m.style.marginLeft = (step - 27) + 'px'; box.appendChild(m); });
+    box.title = G.comboName(act.combo);
+    return box;
+  }
+  function plateEl(s) {
+    var myTeam = G.team(view.seat), seat = view.seats[s], cnt = view.counts[s];
+    var place = view.finished.indexOf(s);
+    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (view.turn === s ? ' turn' : '') + (seat.connected === false ? ' off' : '') }, [
+      h('span', { class: 'nm', text: seat.name + (seat.type === 'bot' ? ' 🤖' : '') }),
+      place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
+        : h('span', { class: 'cnt' + (cnt != null && cnt <= 5 ? ' low' : ''), text: cnt == null ? '10+' : String(cnt) })
+    ]);
+    return p;
+  }
+  function seatEl(s, pos, maxW) {
+    var winning = view.trick && view.trick.last && view.trick.last.seat === s;
+    return h('div', { class: 'seat ' + pos }, [plateEl(s), playedEl(view.lastAct[s], winning, maxW)]);
+  }
+
+  function pendingReturn() {
+    if (!view || view.phase !== 'return' || !view.tribute) return null;
+    return view.tribute.gifts.find(function (g) { return g.to === view.seat && !g.returned; }) || null;
+  }
+  function selectedCards() { return view.hand.filter(function (c) { return selected[c.id]; }); }
+  function currentToBeat() { return view.trick && view.trick.last && view.trick.last.seat !== view.seat ? view.trick.last.combo : null; }
+  function legalFor(cards) { var cur = currentToBeat(); return G.classify(cards, view.level).filter(function (c) { return G.beats(c, cur); }); }
+
+  function onView(v) {
+    var prev = view;
+    view = v;
+    // keep only selections still in hand
+    var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
+    Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
+    if (!prev || prev.turn !== v.turn || prev.phase !== v.phase || prev.hand.length !== v.hand.length) { hintIdx = -1; hintList = null; }
+    renderGame();
+    if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
+    else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
+  }
+
+  function renderGame() {
+    var v = view, me = v.seat, myTeam = G.team(me);
+    var right = (me + 1) % 4, top = (me + 2) % 4, left = (me + 3) % 4;
+    var W = Math.min(app.clientWidth || 375, 520) - 16;
+    var myTurn = v.phase === 'play' && v.turn === me;
+    var ret = pendingReturn();
+    var lv = G.rankName(v.level);
+
+    var status, you = false;
+    if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
+    else if (v.phase === 'return') status = 'Waiting for the return tribute…';
+    else if (myTurn) { status = currentToBeat() ? 'Your turn. Beat ' + G.comboName(currentToBeat()) + ' or pass.' : 'Your lead. Play any combination.'; you = true; }
+    else if (v.phase === 'play') status = v.hand.length ? v.seats[v.turn].name + ' is thinking…' : 'You are out. Watching the rest of the hand.';
+    else status = '';
+
+    var sel = selectedCards(), info = '', bad = false, legal = [];
+    if (sel.length && v.phase === 'play') {
+      var all = G.classify(sel, v.level); legal = legalFor(sel);
+      if (!all.length) { info = 'Not a valid combination'; bad = true; }
+      else if (!legal.length && myTurn) { info = G.comboName(all[all.length - 1]) + ' does not beat the play'; bad = true; }
+      else info = (legal.length ? legal : all).map(G.comboName).join(' or ');
+    } else if (v.tribute && v.tribute.gifts.length && v.phase === 'return') {
+      info = v.tribute.gifts.map(function (g) { return v.seats[g.from].name + ' gave ' + G.cardName(g.card) + ' to ' + v.seats[g.to].name; }).join(' · ');
+    }
+
+    var game = h('div', { class: 'screen', id: 'game' }, [
+      h('div', { class: 'score' }, [
+        h('div', { class: 'team us' + (v.levelTeam === myTeam ? ' declarer' : ''), title: 'Your team level' }, ['Us ', h('b', { text: G.rankName(v.levels[myTeam]) })]),
+        h('div', { class: 'team them' + (v.levelTeam !== myTeam ? ' declarer' : ''), title: 'Opponents level' }, ['Them ', h('b', { text: G.rankName(v.levels[1 - myTeam]) })]),
+        h('div', { class: 'mid' }, ['Hand ' + v.handNo + ' · level ', h('strong', { text: lv }), h('br'), h('span', { text: 'wild ' }), h('strong', { text: lv + '♥' })]),
+        h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
+      ]),
+      h('div', { class: 'table' }, [
+        seatEl(top, 'top', W * 0.8),
+        h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
+        h('div', { class: 'mine' }, [
+          playedEl(v.lastAct[me], v.trick && v.trick.last && v.trick.last.seat === me, W * 0.8),
+          h('div', { class: 'status' + (you ? ' you' : ''), id: 'status', text: status, 'aria-live': 'polite' })
+        ])
+      ]),
+      h('div', { class: 'selinfo' + (bad ? ' bad' : ''), id: 'selinfo', text: info }),
+      h('div', { class: 'handwrap' }, [handEl(W, ret)]),
+      ret ? h('div', { class: 'actions' }, [
+        h('span'), h('span'),
+        h('button', { class: 'btn primary', id: 'btn-return', text: 'Return card', disabled: sel.length === 1 ? null : '', onclick: function () { ctrl.act({ type: 'return', card: sel[0].id }); selected = {}; } })
+      ]) : h('div', { class: 'actions' }, [
+        h('button', { class: 'btn', id: 'btn-pass', text: 'Pass', disabled: myTurn && currentToBeat() ? null : '', onclick: function () { selected = {}; ctrl.act({ type: 'pass' }); } }),
+        h('button', { class: 'btn', id: 'btn-hint', text: sel.length && !myTurn ? 'Clear' : 'Hint', disabled: v.phase === 'play' && v.hand.length ? null : '', onclick: myTurn ? doHint : function () { selected = {}; renderGame(); } }),
+        h('button', { class: 'btn primary', id: 'btn-play', text: 'Play', disabled: myTurn && legal.length ? null : '', onclick: function () { doPlay(sel, legal); } })
+      ])
+    ]);
+    var ov = [].slice.call(app.querySelectorAll('.overlay, .toast'));
+    app.replaceChildren.apply(app, [game].concat(ov));
+  }
+
+  function handEl(W, ret) {
+    var v = view, level = v.level;
+    var hand = h('div', { class: 'hand', id: 'hand' });
+    var cols = [], keyOf = {};
+    v.hand.forEach(function (c) {
+      var k = G.isWild(c, level) ? 99 : G.value(c, level);
+      if (keyOf[k] == null) { keyOf[k] = cols.length; cols.push([]); }
+      cols[keyOf[k]].push(c);
+    });
+    var wrapH = window.innerHeight <= 640 ? 200 : 236;
+    var cw = 46, ch = 64, n = cols.length;
+    var stepX = n > 1 ? Math.min(cw + 3, (W - cw) / (n - 1)) : 0;
+    var x0 = (W - (stepX * (n - 1) + cw)) / 2;
+    var maxLen = cols.reduce(function (m, c) { return Math.max(m, c.length); }, 1);
+    var stepY = maxLen > 1 ? Math.min(24, (wrapH - ch - 12) / (maxLen - 1)) : 0;
+    var options = ret ? G.returnOptions(v.hand, level, v.rules) : null;
+    cols.forEach(function (col, ci) {
+      col.forEach(function (c, ri) {
+        var e = cardEl(c, 'card');
+        // stack upward: first card of a column sits at the bottom, on top
+        e.style.left = (x0 + ci * stepX) + 'px';
+        e.style.top = (wrapH - ch - ri * stepY) + 'px';
+        e.style.zIndex = String(ci * 20 + (20 - ri));
+        e.dataset.id = c.id;
+        e.setAttribute('role', 'button'); e.tabIndex = 0;
+        if (selected[c.id]) e.classList.add('sel');
+        if (options && options.indexOf(c) < 0) e.classList.add('dim');
+        e.addEventListener('click', function () { toggle(c, !!ret); });
+        e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(c, !!ret); } });
+        hand.appendChild(e);
+      });
+    });
+    return hand;
+  }
+  function toggle(c, single) {
+    if (single) { var was = selected[c.id]; selected = {}; if (!was) selected[c.id] = 1; }
+    else if (selected[c.id]) delete selected[c.id]; else selected[c.id] = 1;
+    hintIdx = -1;
+    renderGame();
+  }
+  function doHint() {
+    if (!hintList) hintList = B.hints(view, view.seat);
+    if (!hintList.length) { toast('Nothing in your hand beats that. Pass.'); return; }
+    hintIdx = (hintIdx + 1) % hintList.length;
+    selected = {};
+    hintList[hintIdx].cards.forEach(function (c) { selected[c.id] = 1; });
+    var keep = hintIdx; renderGame(); hintIdx = keep;
+  }
+  function doPlay(sel, legal) {
+    var ids = sel.map(function (c) { return c.id; });
+    if (legal.length > 1) {
+      overlay([
+        h('h2', { text: 'Play these cards as…' }),
+        h('p', { text: 'Your wild card allows more than one reading.' })
+      ].concat(legal.slice().reverse().map(function (c) {
+        return h('button', { class: 'btn', text: G.comboName(c), onclick: function () { closeOverlay(); selected = {}; ctrl.act({ type: 'play', cards: ids, combo: c.type }); } });
+      })).concat([h('button', { class: 'btn', text: 'Cancel', onclick: closeOverlay })]));
+      return;
+    }
+    selected = {};
+    ctrl.act({ type: 'play', cards: ids, combo: legal[0].type });
+  }
+
+  // ---------- overlays ----------
+  function overlay(kids, kind) {
+    closeOverlay();
+    app.appendChild(h('div', { class: 'overlay', 'data-kind': kind || 'info', role: 'dialog', 'aria-modal': 'true' }, [h('div', { class: 'sheet' }, kids)]));
+  }
+  function closeOverlay() { var o = app.querySelector('.overlay'); if (o) o.remove(); }
+
+  function showResult() {
+    var v = view, r = v.result, myTeam = G.team(v.seat);
+    if (!r) return;
+    var won = r.winnerTeam === myTeam;
+    var title = r.gameOver ? (won ? 'Your team passed A. You win the match!' : 'The opponents passed A and win the match.')
+      : (won ? 'Your team wins the hand' : 'The opponents win the hand');
+    var detail = r.gameOver ? '' : (won ? 'Your team goes' : 'They go') + ' up ' + r.up + (r.up === 1 ? ' level' : ' levels') + '. Next hand is played at level ' + G.rankName(v.level) + '.';
+    var canNext = ctrl.mode === 'local' || (room && room.you.isHost);
+    overlay([
+      h('h2', { text: title }),
+      h('ol', null, r.order.map(function (s, i) {
+        var tied = i >= v.finished.length && r.order.length - v.finished.length === 2;
+        return h('li', { class: 'big' }, [v.seats[s].name + (s === v.seat ? ' (you)' : '') + (tied ? ' · still holding cards' : '') + ' ', teamTag(G.team(s), myTeam)]);
+      })),
+      detail ? h('p', { text: detail }) : null,
+      r.note ? h('p', { text: r.note }) : null,
+      r.gameOver
+        ? h('div', { class: 'row' }, [h('button', { class: 'btn', text: 'Menu', onclick: function () { ctrl.leave(); } }), canNext ? h('button', { class: 'btn primary', id: 'btn-again', text: 'Play again', onclick: function () { ctrl.restart(); } }) : null])
+        : (canNext ? h('button', { class: 'btn primary', id: 'btn-next', text: 'Deal next hand', onclick: function () { ctrl.act({ type: 'next' }); } })
+          : h('p', { text: 'Waiting for the host to deal the next hand.' })),
+      h('button', { class: 'btn small', text: 'Look at the table', onclick: function () { dismissedResult = v.handNo; closeOverlay(); showPeekBar(); } })
+    ], 'result');
+  }
+  function showPeekBar() { toast('Open the menu (☰) to bring the result back.'); }
+
+  function showGameMenu() {
+    var v = view;
+    overlay([
+      h('h2', { text: 'Game menu' }),
+      (v.phase === 'handOver' || v.phase === 'gameOver') ? h('button', { class: 'btn primary', text: 'Show hand result', onclick: function () { dismissedResult = 0; showResult(); } }) : null,
+      h('p', { text: 'Recent plays' }),
+      h('div', null, v.log.slice(-12).reverse().map(function (l) { return h('div', { class: 'logline', text: l.msg }); })),
+      h('button', { class: 'btn', text: 'How to play', onclick: showRules }),
+      h('button', { class: 'btn', text: ctrl.mode === 'local' ? 'Save and go to menu' : 'Leave room', onclick: function () { ctrl.leave(); } }),
+      h('button', { class: 'btn primary', text: 'Back to the table', onclick: closeOverlay })
+    ]);
+  }
+
+  window.addEventListener('resize', function () { if (view) renderGame(); });
+  showMenu();
+})();

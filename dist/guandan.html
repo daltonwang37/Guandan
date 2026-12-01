@@ -1,0 +1,1419 @@
+<title>Guandan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;700&family=Roboto+Condensed:wght@700&display=swap">
+<style>
+/* Layout: one fixed portrait screen. Scoreboard strip, felt table with three opponents
+   around it, the player's hand fanned in rank columns, and a thumb-height action bar. */
+:root {
+  color-scheme: dark;
+  --felt: #14543f;
+  --felt-deep: #0c3a2c;
+  --rail: #082a20;
+  --ink: #f3efe2;
+  --ink-dim: #a9c4b6;
+  --card: #fbf8ef;
+  --card-ink: #1c1f24;
+  --card-red: #c2262e;
+  --gold: #e9b949;
+  --us: #6fc3ff;
+  --them: #ff9d7a;
+  --danger: #ff6b5e;
+  --font-ui: "Space Grotesk", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --font-card: "Roboto Condensed", "Arial Narrow", "Helvetica Neue", Arial, sans-serif;
+}
+html, body { height: 100%; }
+body {
+  background: var(--rail); color: var(--ink); font-family: var(--font-ui); font-size: 15px;
+  overflow: hidden; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+  touch-action: manipulation;
+}
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible, .card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#app { height: 100%; max-width: 520px; margin: 0 auto; display: flex; flex-direction: column;
+  background: radial-gradient(120% 80% at 50% 38%, var(--felt) 0%, var(--felt-deep) 78%); position: relative; }
+.screen { flex: 1; min-height: 0; display: flex; flex-direction: column;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* ---- menu and lobby ---- */
+.menu { overflow-y: auto; padding-block: 20px; gap: 16px; }
+.brand { display: flex; align-items: baseline; gap: 12px; }
+.brand h1 { margin: 0; font-size: 40px; letter-spacing: -0.02em; line-height: 1; }
+.brand .han { font-size: 26px; color: var(--gold); font-weight: 700; }
+.tagline { margin: 0; color: var(--ink-dim); max-width: 34ch; }
+.panel { background: rgba(4, 28, 21, 0.55); border: 1px solid rgba(255,255,255,0.09); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.panel h2 { margin: 0; font-size: 17px; }
+.panel p { margin: 0; color: var(--ink-dim); font-size: 14px; }
+.field { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.field label { color: var(--ink-dim); font-size: 14px; }
+input[type=text], select { background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
+.btn { border: 0; border-radius: 12px; padding: 13px 16px; font-weight: 700; background: rgba(255,255,255,0.12); color: var(--ink); min-height: 46px; }
+.btn.primary { background: var(--gold); color: #2a1e00; }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn.small { padding: 8px 12px; min-height: 36px; font-size: 13px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; }
+.row > * { flex: 1; min-width: 0; }
+.code { font-size: 34px; font-weight: 700; letter-spacing: 0.18em; color: var(--gold); font-variant-numeric: tabular-nums; }
+.seatlist { display: flex; flex-direction: column; gap: 8px; }
+.seatrow { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,0.25); border-radius: 10px; padding: 8px 10px; min-height: 52px; }
+.seatrow select { padding: 7px 8px; font-size: 13px; }
+.seatrow .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 7px; border-radius: 99px; }
+.tag.t0 { background: rgba(111,195,255,0.18); color: var(--us); }
+.tag.t1 { background: rgba(255,157,122,0.18); color: var(--them); }
+.note { font-size: 13px; color: var(--ink-dim); }
+
+/* ---- game ---- */
+#game { padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); }
+.score { display: flex; align-items: center; gap: 8px; padding-block: 8px 6px; font-size: 13px; }
+.score .team { display: flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 10px; background: rgba(0,0,0,0.28); }
+.score .team b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.score .team.declarer { box-shadow: inset 0 0 0 1.5px var(--gold); }
+.score .us { color: var(--us); } .score .them { color: var(--them); }
+.score .mid { flex: 1; text-align: center; color: var(--ink-dim); line-height: 1.25; }
+.score .mid strong { color: var(--gold); }
+.iconbtn { border: 0; background: rgba(0,0,0,0.28); border-radius: 10px; width: 38px; height: 38px; font-size: 18px; }
+
+.table { flex: 1; min-height: 0; display: grid; grid-template-rows: auto 1fr auto; gap: 4px; }
+.seat { display: flex; align-items: center; gap: 8px; }
+.seat.top { flex-direction: column; gap: 4px; }
+.sides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-height: 0; }
+.sides .seat { flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-width: 0; }
+.sides .seat.right { align-items: flex-end; }
+.plate { display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 99px; background: rgba(0,0,0,0.3); max-width: 100%; border: 1.5px solid transparent; }
+.plate .nm { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9ch; }
+.plate.t0 .nm { color: var(--us); } .plate.t1 .nm { color: var(--them); }
+.plate .cnt { font-size: 12px; font-variant-numeric: tabular-nums; background: rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px; }
+.plate .cnt.low { background: var(--danger); color: #2b0500; font-weight: 700; }
+.plate .place { font-size: 11px; font-weight: 700; color: var(--gold); }
+.plate.turn { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(233,185,73,0.22); }
+.plate.off { opacity: 0.55; }
+.played { display: flex; min-height: 44px; align-items: center; max-width: 100%; }
+.played .passed { font-size: 13px; color: var(--ink-dim); font-style: italic; padding: 4px 8px; }
+.played.win .mini { box-shadow: 0 0 0 1.5px var(--gold), 0 2px 5px rgba(0,0,0,0.4); }
+.mine { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.status { text-align: center; font-size: 14px; min-height: 20px; color: var(--ink-dim); }
+.status.you { color: var(--gold); font-weight: 700; }
+
+.mini, .card { font-family: var(--font-card); background: var(--card); color: var(--card-ink); border-radius: 5px; position: relative; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,0.45); border: 1px solid rgba(0,0,0,0.25); }
+.mini { width: 27px; height: 38px; font-size: 13px; font-weight: 700; line-height: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.mini .s { font-size: 13px; }
+.red { color: var(--card-red); }
+.wild { background: linear-gradient(160deg, #fff3c4, #f6d776); border-color: #a87a00; }
+.joker-big { background: #c2262e; color: #fff; }
+.joker-small { background: #2b2f36; color: #fff; }
+
+.handwrap { position: relative; height: 236px; flex: none; margin-top: 4px; }
+.hand { position: absolute; inset: 0; }
+.card { position: absolute; width: 46px; height: 64px; cursor: pointer; transition: transform 90ms ease, box-shadow 90ms ease; }
+.card .corner { position: absolute; left: 3px; top: 2px; font-size: 15px; font-weight: 700; line-height: 1; white-space: nowrap; letter-spacing: -0.03em; }
+.card .corner .s { font-size: 12px; margin-left: 1px; }
+.card .pip { position: absolute; right: 4px; bottom: 2px; font-size: 24px; line-height: 1; }
+.card .lv { position: absolute; left: 3px; bottom: 3px; font-size: 9px; font-weight: 700; letter-spacing: 0.04em; color: #7a5600; font-family: var(--font-ui); }
+.card.sel { transform: translateY(-9px); box-shadow: 0 0 0 2px var(--gold), 0 6px 10px rgba(0,0,0,0.5); background: #fff1b8; }
+.card.joker-big.sel, .card.joker-small.sel { filter: brightness(1.25); }
+.card.dim { filter: brightness(0.62); }
+
+.actions { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; padding-block: 6px 10px; flex: none; }
+.selinfo { text-align: center; font-size: 13px; min-height: 18px; color: var(--ink-dim); flex: none; }
+.selinfo.bad { color: var(--danger); }
+
+/* ---- overlays ---- */
+.overlay { position: absolute; inset: 0; background: rgba(3, 20, 15, 0.82); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 20; }
+.sheet { background: #0f3d2f; border: 1px solid rgba(255,255,255,0.14); border-radius: 16px; padding: 18px; width: 100%; max-width: 400px; max-height: 90%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; user-select: text; -webkit-user-select: text; }
+.sheet h2 { margin: 0; font-size: 22px; text-wrap: balance; }
+.sheet ol, .sheet ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.sheet p { margin: 0; color: var(--ink-dim); }
+.sheet .big { font-size: 15px; color: var(--ink); }
+.toast { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); background: #2b0f0c; color: #ffd9d3; border: 1px solid var(--danger); padding: 9px 14px; border-radius: 10px; font-size: 14px; z-index: 30; max-width: 86%; text-align: center; }
+.logline { font-size: 13px; color: var(--ink-dim); }
+@media (max-height: 640px) { .handwrap { height: 200px; } .played { min-height: 38px; } }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+
+</style>
+<div id="app"></div>
+<script>
+/*
+ * Guandan rules engine. Pure JavaScript, runs in the browser and in Node.
+ * The server is authoritative in online play; the same engine runs locally
+ * for single-device play against computer players.
+ *
+ * Rule choices that vary between tables, or that are our best guess, are
+ * marked with "RULE GUESS" and listed in RULES.md.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.Guandan = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  var SUITS = ['S', 'H', 'C', 'D'];
+  var SJ = 16, BJ = 17; // small and big joker ranks
+  var LEVEL_VALUE = 15; // single value of a level card: above A, below jokers
+
+  // ---------- random ----------
+  function rng(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6d2b79f5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // ---------- cards ----------
+  function makeDeck() {
+    var cards = [], id = 0;
+    for (var d = 0; d < 2; d++) {
+      for (var s = 0; s < 4; s++)
+        for (var r = 2; r <= 14; r++) cards.push({ id: id++, suit: SUITS[s], rank: r });
+      cards.push({ id: id++, suit: 'J', rank: SJ });
+      cards.push({ id: id++, suit: 'J', rank: BJ });
+    }
+    return cards;
+  }
+
+  function isJoker(c) { return c.rank >= SJ; }
+  function isWild(c, level) { return c.suit === 'H' && c.rank === level; }
+  // value used for singles, pairs, triples, full houses and bombs
+  function value(c, level) {
+    if (isJoker(c)) return c.rank;
+    return c.rank === level ? LEVEL_VALUE : c.rank;
+  }
+  function sortKey(c, level) {
+    if (isWild(c, level)) return 15.5 * 10;
+    return value(c, level) * 10 + SUITS.indexOf(c.suit);
+  }
+  function sortCards(cards, level) {
+    return cards.slice().sort(function (a, b) { return sortKey(a, level) - sortKey(b, level) || a.id - b.id; });
+  }
+
+  var RANK_NAMES = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A', 16: 'Joker', 17: 'JOKER' };
+  function rankName(r) { return RANK_NAMES[r] || String(r === 1 ? 'A' : r); }
+  var SUIT_SYMBOL = { S: '♠', H: '♥', C: '♣', D: '♦', J: '' };
+  function cardName(c) {
+    if (c.rank === SJ) return 'Small Joker';
+    if (c.rank === BJ) return 'Big Joker';
+    return rankName(c.rank) + SUIT_SYMBOL[c.suit];
+  }
+
+  // ---------- combinations ----------
+  // Bomb strength tiers. RULE GUESS (common modern ranking):
+  // 4 < 5 < straight flush < 6 < 7 < 8 < 9 < 10 < four jokers.
+  function bombTier(combo) {
+    if (combo.type === 'jokerbomb') return 9;
+    if (combo.type === 'sf') return 3;
+    if (combo.type === 'bomb') return combo.size === 4 ? 1 : combo.size === 5 ? 2 : combo.size - 2;
+    return 0;
+  }
+  function isBomb(combo) { return bombTier(combo) > 0; }
+  function strength(combo) { return bombTier(combo) * 100 + combo.rank; }
+
+  var TYPE_NAMES = {
+    single: 'Single', pair: 'Pair', triple: 'Triple', fullhouse: 'Full house',
+    straight: 'Straight', tube: 'Three pairs', plate: 'Two triples',
+    bomb: 'Bomb', sf: 'Straight flush', jokerbomb: 'Joker bomb'
+  };
+  function comboName(combo) {
+    var t = TYPE_NAMES[combo.type];
+    if (combo.type === 'bomb') return combo.size + '-card bomb (' + valueName(combo.rank) + ')';
+    if (combo.type === 'jokerbomb') return t;
+    if (combo.type === 'straight' || combo.type === 'sf' || combo.type === 'tube' || combo.type === 'plate')
+      return t + ' to ' + rankName(combo.rank);
+    return t + ' (' + valueName(combo.rank) + ')';
+  }
+  function valueName(v) { return v === LEVEL_VALUE ? 'level' : rankName(v); }
+
+  function seqPosRank(x) { return x === 1 ? 14 : x; }
+
+  // Try to fit normal cards into a run of `len` positions starting at s,
+  // each position holding `mult` cards; the rest is filled with wild cards.
+  function fitsSequence(normals, wildCount, s, len, mult) {
+    var idx = {};
+    for (var i = 0; i < len; i++) idx[seqPosRank(s + i)] = i;
+    var counts = new Array(len).fill(0);
+    for (var j = 0; j < normals.length; j++) {
+      var p = idx[normals[j].rank];
+      if (p === undefined) return false;
+      if (++counts[p] > mult) return false;
+    }
+    return normals.length + wildCount === len * mult;
+  }
+
+  // All legal interpretations of a set of cards, strongest last within type,
+  // keeping only the highest rank per type.
+  function classify(cards, level) {
+    var n = cards.length;
+    if (n === 0) return [];
+    var jokers = [], wilds = [], normals = [];
+    cards.forEach(function (c) {
+      if (isJoker(c)) jokers.push(c);
+      else if (isWild(c, level)) wilds.push(c);
+      else normals.push(c);
+    });
+    var w = wilds.length;
+    var out = [];
+    function add(type, rank) { out.push({ type: type, rank: rank, size: n }); }
+
+    if (jokers.length) {
+      // Jokers form singles, pairs of the same joker, the pair of a full house,
+      // and the four-joker bomb. Wild cards never stand in for a joker.
+      if (n === 1) add('single', jokers[0].rank);
+      else if (n === 2 && jokers.length === 2 && jokers[0].rank === jokers[1].rank) add('pair', jokers[0].rank);
+      else if (n === 4 && jokers.length === 4) add('jokerbomb', 100);
+      else if (n === 5 && jokers.length === 2 && jokers[0].rank === jokers[1].rank) {
+        var tv = {};
+        normals.forEach(function (c) { tv[value(c, level)] = 1; });
+        var tk = Object.keys(tv);
+        if (tk.length <= 1) add('fullhouse', tk.length ? +tk[0] : LEVEL_VALUE);
+      }
+      return out;
+    }
+
+    // same-value groups: single, pair, triple, bomb
+    var vals = {};
+    normals.forEach(function (c) { vals[value(c, level)] = (vals[value(c, level)] || 0) + 1; });
+    var distinct = Object.keys(vals).map(Number);
+    if (distinct.length <= 1) {
+      var v = distinct.length ? distinct[0] : LEVEL_VALUE;
+      if (n === 1) add('single', v);
+      else if (n === 2) add('pair', v);
+      else if (n === 3) add('triple', v);
+      else if (n >= 4 && n <= 10) add('bomb', v);
+    }
+
+    if (n === 5) {
+      // full house: triple + pair of a different value
+      var best = -1;
+      for (var X = 2; X <= LEVEL_VALUE; X++) {
+        if (X === level) continue;
+        for (var Y = 2; Y <= LEVEL_VALUE; Y++) {
+          if (Y === X || Y === level) continue;
+          var cx = vals[X] || 0, cy = vals[Y] || 0;
+          if (cx + cy !== normals.length || cx > 3 || cy > 2) continue;
+          if ((3 - cx) + (2 - cy) !== w) continue;
+          if (X > best) best = X;
+        }
+      }
+      if (best > 0) add('fullhouse', best);
+      // straights and straight flushes (exactly five cards; A may be low or high)
+      var bestS = -1;
+      for (var s = 1; s <= 10; s++) if (fitsSequence(normals, w, s, 5, 1)) bestS = s;
+      if (bestS > 0) {
+        var flush = normals.every(function (c) { return c.suit === normals[0].suit; });
+        // Five natural same-suit cards are always a straight flush. With a wild
+        // card in it, the player may choose either reading.
+        if (!flush || w > 0) add('straight', bestS + 4);
+        if (flush) add('sf', bestS + 4);
+      }
+    }
+    if (n === 6) {
+      var bestT = -1, bestP = -1;
+      for (var t = 1; t <= 12; t++) if (fitsSequence(normals, w, t, 3, 2)) bestT = t;
+      for (var p = 1; p <= 13; p++) if (fitsSequence(normals, w, p, 2, 3)) bestP = p;
+      if (bestT > 0) add('tube', bestT + 2);
+      if (bestP > 0) add('plate', bestP + 1);
+    }
+    return out;
+  }
+
+  function beats(a, b) {
+    if (!b) return true;
+    var ab = isBomb(a), bb = isBomb(b);
+    if (ab || bb) return ab && strength(a) > strength(b);
+    return a.type === b.type && a.size === b.size && a.rank > b.rank;
+  }
+
+  // ---------- candidate generation (bots and hints) ----------
+  function groupHand(hand, level) {
+    var byVal = {}, byRank = {}, wilds = [], jokers = { 16: [], 17: [] };
+    hand.forEach(function (c) {
+      if (isJoker(c)) jokers[c.rank].push(c);
+      else if (isWild(c, level)) wilds.push(c);
+      else {
+        var v = value(c, level);
+        (byVal[v] = byVal[v] || []).push(c);
+        (byRank[c.rank] = byRank[c.rank] || []).push(c);
+      }
+    });
+    return { byVal: byVal, byRank: byRank, wilds: wilds, jokers: jokers };
+  }
+
+  function candidates(hand, level) {
+    var g = groupHand(hand, level), W = g.wilds;
+    var out = [], seen = {};
+    function push(cards, type) {
+      if (!cards) return;
+      var key = cards.map(function (c) { return c.id; }).sort(function (a, b) { return a - b; }).join(',');
+      if (seen[key + type]) return;
+      var cs = classify(cards, level).filter(function (x) { return !type || x.type === type; });
+      if (!cs.length) return;
+      seen[key + type] = 1;
+      var combo = cs[cs.length - 1];
+      out.push({ cards: cards, combo: combo, wilds: cards.filter(function (c) { return isWild(c, level); }).length });
+    }
+    function take(v, k) { // k cards of value v, topping up with wilds
+      var have = g.byVal[v] || [];
+      var nat = have.slice(0, Math.min(k, have.length));
+      var need = k - nat.length;
+      if (need > W.length) return null;
+      if (nat.length === 0 && v !== LEVEL_VALUE) return null;
+      return nat.concat(W.slice(0, need));
+    }
+    var values = Object.keys(g.byVal).map(Number).sort(function (a, b) { return a - b; });
+    if (W.length && values.indexOf(LEVEL_VALUE) < 0) values.push(LEVEL_VALUE);
+
+    values.forEach(function (v) {
+      var cnt = (g.byVal[v] || []).length;
+      push(take(v, 1), 'single');
+      push(take(v, 2), 'pair');
+      push(take(v, 3), 'triple');
+      for (var k = 4; k <= cnt + W.length && k <= 10; k++) if (cnt >= 2 || v === LEVEL_VALUE) push(take(v, k), 'bomb');
+    });
+    [SJ, BJ].forEach(function (r) {
+      if (g.jokers[r].length) push([g.jokers[r][0]], 'single');
+      if (g.jokers[r].length >= 2) push(g.jokers[r].slice(0, 2), 'pair');
+    });
+    if (g.jokers[SJ].length === 2 && g.jokers[BJ].length === 2) push(g.jokers[SJ].concat(g.jokers[BJ]), 'jokerbomb');
+
+    // full houses: each triple with the cheapest pair of another value
+    values.forEach(function (X) {
+      var tri = take(X, 3);
+      if (!tri) return;
+      var usedW = tri.filter(function (c) { return isWild(c, level); }).length;
+      for (var i = 0; i < values.length; i++) {
+        var Y = values[i];
+        if (Y === X || Y === LEVEL_VALUE && !(g.byVal[Y] || []).length) continue;
+        var have = g.byVal[Y] || [];
+        var nat = have.slice(0, 2), need = 2 - nat.length;
+        if (nat.length === 0 || need > W.length - usedW) continue;
+        push(tri.concat(nat, W.slice(usedW, usedW + need)), 'fullhouse');
+        if (need === 0) break;
+      }
+    });
+
+    // runs: straights (5x1), tubes (3x2), plates (2x3)
+    function runs(len, mult, maxStart, type, pool) {
+      for (var s = 1; s <= maxStart; s++) {
+        var cards = [], gaps = 0;
+        for (var i = 0; i < len; i++) {
+          var r = seqPosRank(s + i);
+          var have = (pool[r] || []).filter(function (c) { return !isWild(c, level); });
+          var nat = have.slice(0, mult);
+          cards = cards.concat(nat);
+          gaps += mult - nat.length;
+        }
+        if (gaps <= W.length && gaps < len * mult) push(cards.concat(W.slice(0, gaps)), type);
+      }
+    }
+    runs(5, 1, 10, 'straight', g.byRank);
+    runs(3, 2, 12, 'tube', g.byRank);
+    runs(2, 3, 13, 'plate', g.byRank);
+    SUITS.forEach(function (suit) {
+      var pool = {};
+      Object.keys(g.byRank).forEach(function (r) {
+        var f = g.byRank[r].filter(function (c) { return c.suit === suit; });
+        if (f.length) pool[r] = f;
+      });
+      runs(5, 1, 10, 'sf', pool);
+    });
+    return out;
+  }
+
+  // ---------- game state ----------
+  // House-rule switches, with the defaults from the project's rules spec (section 9).
+  var DEFAULT_RULES = {
+    doubleWinLevels: 3,        // levels gained for finishing 1st and 2nd (some tables play 4)
+    returnTributeMaxRank: 10,  // highest rank allowed as return tribute (14 = any card)
+    aMaxFailures: 3,           // failed hands as declarer at A before dropping to 2 (0 = unlimited)
+    turnTimerSec: 30           // online play only
+  };
+  function team(seat) { return seat % 2; }
+  function partner(seat) { return (seat + 2) % 4; }
+
+  function createGame(opts) {
+    opts = opts || {};
+    var seed = opts.seed != null ? opts.seed : Math.floor(Math.random() * 2147483647);
+    var state = {
+      seed: seed,
+      rngState: seed,
+      seats: (opts.seats || []).slice(0, 4),
+      rules: Object.assign({}, DEFAULT_RULES, opts.rules || {}),
+      levels: [2, 2],
+      aFailures: [0, 0],
+      levelTeam: 0,
+      level: 2,
+      handNo: 0,
+      phase: 'idle',
+      hands: [[], [], [], []],
+      turn: null,
+      trick: null,
+      lastAct: [null, null, null, null],
+      finished: [],
+      tribute: null,
+      result: null,
+      prev: null,
+      winner: null,
+      log: [],
+      eventId: 0
+    };
+    while (state.seats.length < 4) state.seats.push({ type: 'bot', skill: 'normal', name: 'Bot' });
+    return state;
+  }
+
+  function nextRandom(state) {
+    var r = rng(state.rngState)();
+    state.rngState = Math.floor(r * 2147483647) + 1;
+    return r;
+  }
+
+  function log(state, msg) {
+    state.log.push({ id: ++state.eventId, msg: msg });
+    if (state.log.length > 60) state.log.shift();
+  }
+  function seatName(state, s) { return state.seats[s].name || ('Seat ' + (s + 1)); }
+
+  function startHand(state) {
+    state.handNo++;
+    var deck = makeDeck();
+    for (var i = deck.length - 1; i > 0; i--) {
+      var j = Math.floor(nextRandom(state) * (i + 1));
+      var t = deck[i]; deck[i] = deck[j]; deck[j] = t;
+    }
+    var level = state.level;
+    state.hands = [0, 1, 2, 3].map(function (s) { return sortCards(deck.slice(s * 27, s * 27 + 27), level); });
+    state.finished = [];
+    state.trick = null;
+    state.lastAct = [null, null, null, null];
+    state.result = null;
+    state.tribute = null;
+    log(state, 'Hand ' + state.handNo + ' dealt. Playing level ' + rankName(level) + ' (team ' + (state.levelTeam === 0 ? 'A' : 'B') + ').');
+
+    if (!state.prev) {
+      // RULE GUESS: first hand leader is chosen at random (tables often flip a card).
+      beginPlay(state, Math.floor(nextRandom(state) * 4));
+      return;
+    }
+    setupTribute(state);
+  }
+
+  function highestTributeCard(hand, level) {
+    var best = null;
+    hand.forEach(function (c) {
+      if (isWild(c, level)) return; // the wild heart level card is never given as tribute
+      if (!best || value(c, level) > value(best, level)) best = c;
+    });
+    return best;
+  }
+
+  function setupTribute(state) {
+    var prev = state.prev.order, level = state.level;
+    var first = prev[0];
+    var doubleDown = team(prev[1]) === team(first);
+    var payers = doubleDown ? [prev[2], prev[3]] : [prev[3]];
+    var receivers = doubleDown ? [prev[0], prev[1]] : [prev[0]];
+    var bigJokers = 0;
+    payers.forEach(function (p) { state.hands[p].forEach(function (c) { if (c.rank === BJ) bigJokers++; }); });
+    if (bigJokers >= 2) {
+      // Anti-tribute: the payers hold both big jokers, so no tribute this hand.
+      log(state, 'Tribute refused: ' + payers.map(function (p) { return seatName(state, p); }).join(' and ') + ' hold both big jokers.');
+      state.tribute = { anti: true, gifts: [] };
+      beginPlay(state, first);
+      return;
+    }
+    var gifts = payers.map(function (p) { return { from: p, card: highestTributeCard(state.hands[p], level) }; });
+    if (doubleDown) {
+      // The bigger tribute goes to first place. RULE GUESS: on a tie, the payer
+      // sitting after first place (in turn order) gives to first place.
+      gifts.sort(function (a, b) {
+        var d = value(b.card, level) - value(a.card, level);
+        if (d) return d;
+        return ((a.from - first + 4) % 4) - ((b.from - first + 4) % 4);
+      });
+    }
+    gifts.forEach(function (gft, i) {
+      gft.to = receivers[i];
+      removeCards(state.hands[gft.from], [gft.card.id]);
+      state.hands[gft.to].push(gft.card);
+      state.hands[gft.to] = sortCards(state.hands[gft.to], level);
+      gft.returned = null;
+      log(state, seatName(state, gft.from) + ' gives ' + cardName(gft.card) + ' as tribute to ' + seatName(state, gft.to) + '.');
+    });
+    state.tribute = { anti: false, gifts: gifts, leader: gifts[0].from };
+    state.phase = 'return';
+    state.turn = null;
+  }
+
+  // RULE GUESS: the returned card must be 10 or lower in natural rank (rules.returnTributeMaxRank);
+  // if the receiver has no such card, any card may be returned.
+  function returnOptions(hand, level, rules) {
+    var max = (rules || DEFAULT_RULES).returnTributeMaxRank;
+    var low = hand.filter(function (c) { return !isJoker(c) && c.rank <= max; });
+    return low.length ? low : hand.slice();
+  }
+
+  function beginPlay(state, leader) {
+    state.phase = 'play';
+    state.turn = leader;
+    state.trick = null;
+    state.lastAct = [null, null, null, null];
+    log(state, seatName(state, leader) + ' leads.');
+  }
+
+  function removeCards(hand, ids) {
+    ids.forEach(function (id) {
+      var i = hand.findIndex(function (c) { return c.id === id; });
+      if (i >= 0) hand.splice(i, 1);
+    });
+  }
+
+  function active(state, s) { return state.hands[s].length > 0; }
+  function nextActive(state, s) {
+    for (var i = 1; i <= 4; i++) { var n = (s + i) % 4; if (active(state, n)) return n; }
+    return null;
+  }
+
+  // Legal interpretations of these cards for this seat right now.
+  function legalCombos(state, seat, cards) {
+    var combos = classify(cards, state.level);
+    var cur = state.trick && state.trick.last && state.trick.last.seat !== seat ? state.trick.last.combo : null;
+    return combos.filter(function (c) { return beats(c, cur); });
+  }
+
+  function mustBeat(state) { return state.trick && state.trick.last ? state.trick.last.combo : null; }
+
+  function applyAction(state, seat, action) {
+    if (state.phase === 'return') {
+      if (action.type !== 'return') return err('Waiting for return tribute.');
+      var gift = state.tribute.gifts.find(function (g) { return g.to === seat && !g.returned; });
+      if (!gift) return err('You have no card to return.');
+      var hand = state.hands[seat];
+      var card = hand.find(function (c) { return c.id === action.card; });
+      if (!card) return err('That card is not in your hand.');
+      if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of 10 or lower.');
+      removeCards(hand, [card.id]);
+      state.hands[gift.from].push(card);
+      state.hands[gift.from] = sortCards(state.hands[gift.from], state.level);
+      gift.returned = card;
+      log(state, seatName(state, seat) + ' returns ' + cardName(card) + ' to ' + seatName(state, gift.from) + '.');
+      if (state.tribute.gifts.every(function (g) { return g.returned; })) beginPlay(state, state.tribute.leader);
+      return ok();
+    }
+    if (state.phase === 'handOver' && action.type === 'next') { startHand(state); return ok(); }
+    if (state.phase !== 'play') return err('Not playing right now.');
+    if (state.turn !== seat) return err('Not your turn.');
+
+    var trick = state.trick;
+    if (action.type === 'pass') {
+      if (!trick || !trick.last || trick.last.seat === seat) return err('You lead, so you cannot pass.');
+      state.lastAct[seat] = { type: 'pass' };
+      trick.passes++;
+      var others = 0;
+      for (var s = 0; s < 4; s++) if (s !== trick.last.seat && active(state, s)) others++;
+      if (trick.passes >= others) {
+        var winner = trick.last.seat, lead;
+        if (active(state, winner)) lead = winner;
+        else if (active(state, partner(winner))) lead = partner(winner); // partner takes over the lead
+        else lead = nextActive(state, winner);
+        log(state, seatName(state, winner) + ' wins the trick.');
+        beginPlay(state, lead);
+      } else {
+        state.turn = nextActive(state, seat);
+      }
+      return ok();
+    }
+    if (action.type !== 'play') return err('Unknown action.');
+    var hand2 = state.hands[seat];
+    var cards = [];
+    for (var i = 0; i < action.cards.length; i++) {
+      var c = hand2.find(function (x) { return x.id === action.cards[i]; });
+      if (!c || cards.indexOf(c) >= 0) return err('Those cards are not in your hand.');
+      cards.push(c);
+    }
+    var legal = legalCombos(state, seat, cards);
+    if (!legal.length) {
+      return err(classify(cards, state.level).length ? 'That does not beat the current play.' : 'Not a valid combination.');
+    }
+    var combo = legal[legal.length - 1];
+    if (action.combo) {
+      var pick = legal.find(function (x) { return x.type === action.combo; });
+      if (pick) combo = pick;
+    }
+    if (!trick || !trick.last || trick.last.seat === seat) {
+      state.trick = trick = { leader: seat, last: null, passes: 0 };
+      state.lastAct = [null, null, null, null];
+    }
+    removeCards(hand2, action.cards);
+    trick.last = { seat: seat, combo: combo, cards: sortCards(cards, state.level) };
+    trick.passes = 0;
+    state.lastAct[seat] = { type: 'play', combo: combo, cards: trick.last.cards };
+    log(state, seatName(state, seat) + ' plays ' + comboName(combo) + '.');
+
+    if (hand2.length === 0) {
+      state.finished.push(seat);
+      log(state, seatName(state, seat) + ' is out (place ' + state.finished.length + ').');
+      var f = state.finished;
+      var teamDone = f.indexOf(partner(seat)) >= 0;
+      if (teamDone || f.length === 3) { endHand(state); return ok(); }
+    }
+    // next player; if nobody else is active the trick resolves on passes
+    var nxt = nextActive(state, seat);
+    state.turn = nxt;
+    if (nxt === null) endHand(state);
+    return ok();
+  }
+
+  function endHand(state) {
+    var order = state.finished.slice();
+    // remaining players fill the last places; RULE GUESS: fewer cards left places higher
+    var rest = [0, 1, 2, 3].filter(function (s) { return order.indexOf(s) < 0; });
+    rest.sort(function (a, b) { return state.hands[a].length - state.hands[b].length; });
+    order = order.concat(rest);
+    var first = order[0], W = team(first), L = 1 - W;
+    var partnerPlace = order.indexOf(partner(first)); // 1 = second place
+    var up = partnerPlace === 1 ? state.rules.doubleWinLevels : partnerPlace === 2 ? 2 : 1;
+    var declarer = state.levelTeam, atA = state.levels[declarer] === 14;
+    var result = { order: order, winnerTeam: W, up: 0, gameOver: false, note: '' };
+    var tn = function (t) { return t === 0 ? 'A' : 'B'; };
+
+    if (atA && declarer === W && partnerPlace <= 2) {
+      // Passing A: win a hand as declarers at A with the partner 2nd or 3rd.
+      result.gameOver = true;
+      state.winner = W;
+      state.phase = 'gameOver';
+      log(state, 'Team ' + tn(W) + ' passes level A and wins the match!');
+    } else {
+      if (atA) {
+        // A failed try at A: declarers lost the hand, or won it with the partner last.
+        state.aFailures[declarer]++;
+        var max = state.rules.aMaxFailures;
+        if (max && state.aFailures[declarer] >= max) {
+          state.levels[declarer] = 2;
+          state.aFailures[declarer] = 0;
+          result.note = 'Team ' + tn(declarer) + ' failed at A ' + max + ' times and drops back to 2.';
+        } else {
+          result.note = 'Team ' + tn(declarer) + ' failed to pass A (' + state.aFailures[declarer] + (max ? ' of ' + max : '') + ').';
+        }
+        log(state, result.note);
+      }
+      var before = state.levels[W];
+      state.levels[W] = Math.min(14, before + up);
+      result.up = state.levels[W] - before;
+      state.levelTeam = W;
+      state.level = state.levels[W];
+      state.phase = 'handOver';
+      log(state, 'Team ' + tn(W) + ' wins the hand, goes up ' + result.up + ' and declares level ' + rankName(state.level) + '.');
+    }
+    state.result = result;
+    state.prev = { order: order };
+    state.turn = null;
+  }
+
+  function ok() { return { ok: true }; }
+  function err(m) { return { ok: false, error: m }; }
+
+  // Who needs to act now (for driving bots and prompting humans).
+  function pendingSeats(state) {
+    if (state.phase === 'play') return [state.turn];
+    if (state.phase === 'return')
+      return state.tribute.gifts.filter(function (g) { return !g.returned; }).map(function (g) { return g.to; });
+    return [];
+  }
+
+  // What a given seat may see. Other hands are reduced to card counts.
+  function viewFor(state, seat) {
+    return {
+      seat: seat,
+      seats: state.seats.map(function (s) { return { name: s.name, type: s.type, skill: s.skill, connected: s.connected !== false }; }),
+      levels: state.levels.slice(),
+      aFailures: state.aFailures.slice(),
+      rules: state.rules,
+      level: state.level,
+      levelTeam: state.levelTeam,
+      handNo: state.handNo,
+      phase: state.phase,
+      hand: seat != null && seat >= 0 ? state.hands[seat].slice() : [],
+      // like at the table, a count is only revealed once it is 10 or fewer
+      counts: state.hands.map(function (h, i) { return i === seat || h.length <= 10 || state.phase !== 'play' ? h.length : null; }),
+      turn: state.turn,
+      trick: state.trick ? { leader: state.trick.leader, last: state.trick.last } : null,
+      lastAct: state.lastAct.slice(),
+      finished: state.finished.slice(),
+      tribute: state.tribute ? {
+        anti: state.tribute.anti,
+        gifts: state.tribute.gifts.map(function (g) { return { from: g.from, to: g.to, card: g.card, returned: g.returned ? (g.to === seat || g.from === seat ? g.returned : true) : null }; })
+      } : null,
+      result: state.result,
+      winner: state.winner,
+      log: state.log.slice(-30)
+    };
+  }
+
+  return {
+    DEFAULT_RULES: DEFAULT_RULES, SJ: SJ, BJ: BJ, LEVEL_VALUE: LEVEL_VALUE, SUIT_SYMBOL: SUIT_SYMBOL,
+    rng: rng, makeDeck: makeDeck, isJoker: isJoker, isWild: isWild, value: value,
+    sortCards: sortCards, rankName: rankName, cardName: cardName, comboName: comboName,
+    classify: classify, beats: beats, isBomb: isBomb, strength: strength, candidates: candidates,
+    groupHand: groupHand, team: team, partner: partner, createGame: createGame, startHand: startHand,
+    applyAction: applyAction, legalCombos: legalCombos, mustBeat: mustBeat, returnOptions: returnOptions,
+    pendingSeats: pendingSeats, viewFor: viewFor, highestTributeCard: highestTributeCard
+  };
+});
+
+</script>
+<script>
+/*
+ * Computer players for Guandan, in three skill levels.
+ *  easy   - plays the cheapest legal move, ignores its partner, bombs at random.
+ *  normal - keeps bombs and wild cards for when they matter, lets its partner win.
+ *  hard   - also plans the rest of its hand, watches opponents close to going out,
+ *           and feeds its partner when the partner is close to going out.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine'));
+  else root.GuandanBots = factory(root.Guandan);
+})(typeof self !== 'undefined' ? self : this, function (G) {
+  'use strict';
+
+  var SKILLS = ['easy', 'normal', 'hard'];
+
+  function natCounts(hand, level) {
+    var counts = {};
+    hand.forEach(function (c) {
+      if (G.isWild(c, level)) return;
+      var v = G.value(c, level);
+      counts[v] = (counts[v] || 0) + 1;
+    });
+    return counts;
+  }
+
+  // Rough number of plays needed to empty a hand.
+  function estTurns(hand, level) {
+    var counts = natCounts(hand, level), s = 0, p = 0, t = 0, b = 0;
+    Object.keys(counts).forEach(function (v) {
+      var n = counts[v];
+      if (n >= 4) b++;
+      else if (n === 3) t++;
+      else if (n === 2) p++;
+      else s++;
+    });
+    var wild = hand.filter(function (c) { return G.isWild(c, level); }).length;
+    // straights soak up singles: count runs of 5 distinct ranks among singles/pairs
+    var ranks = {};
+    hand.forEach(function (c) { if (!G.isJoker(c) && !G.isWild(c, level)) ranks[c.rank] = 1; });
+    var run = 0, straights = 0;
+    for (var r = 1; r <= 14; r++) {
+      var has = ranks[r === 1 ? 14 : r];
+      run = has ? run + 1 : 0;
+      if (run === 5) { straights++; run = 0; }
+    }
+    var fh = Math.min(t, p);
+    var turns = s + p + t - fh + b * 0.3 - Math.min(straights * 2, s) * 0.8;
+    return Math.max(0, turns - wild * 0.7);
+  }
+
+  function breakPenalty(cand, hand, level) {
+    if (G.isBomb(cand.combo)) return 0;
+    var counts = natCounts(hand, level), pen = 0, used = {};
+    cand.cards.forEach(function (c) {
+      if (G.isWild(c, level)) return;
+      var v = G.value(c, level);
+      used[v] = (used[v] || 0) + 1;
+    });
+    Object.keys(used).forEach(function (v) {
+      if (counts[v] >= 4) pen += 14;
+      else if (cand.combo.type === 'single' && counts[v] >= 2) pen += 3 * (counts[v] - 1);
+      else if (cand.combo.type === 'pair' && counts[v] === 3) pen += 2;
+    });
+    return pen;
+  }
+
+  function remaining(hand, cand) {
+    var ids = {};
+    cand.cards.forEach(function (c) { ids[c.id] = 1; });
+    return hand.filter(function (c) { return !ids[c.id]; });
+  }
+
+  function chooseReturn(hand, level, rules) {
+    var opts = G.returnOptions(hand, level, rules).filter(function (c, i, a) { return !G.isWild(c, level) || a.every(function (x) { return G.isWild(x, level); }); });
+    var counts = natCounts(hand, level);
+    opts = opts.slice().sort(function (a, b) {
+      var sa = counts[G.value(a, level)] === 1 ? 0 : 1, sb = counts[G.value(b, level)] === 1 ? 0 : 1;
+      return sa - sb || G.value(a, level) - G.value(b, level);
+    });
+    return opts[0];
+  }
+
+  function decide(state, seat, skill, random) {
+    random = random || Math.random;
+    skill = SKILLS.indexOf(skill) >= 0 ? skill : 'normal';
+    var level = state.level;
+    var hand = state.hands[seat];
+
+    if (state.phase === 'return') return { type: 'return', card: chooseReturn(hand, level, state.rules).id };
+    if (state.phase !== 'play' || state.turn !== seat) return null;
+
+    var cur = state.trick && state.trick.last && state.trick.last.seat !== seat ? state.trick.last : null;
+    var all = G.candidates(hand, level);
+    var legal = all.filter(function (c) { return G.beats(c.combo, cur ? cur.combo : null); });
+
+    // Go out at once when possible.
+    var finisher = legal.find(function (c) { return c.cards.length === hand.length; });
+    if (finisher) return play(finisher);
+    if (!legal.length) return { type: 'pass' };
+
+    var counts = state.hands.map(function (h) { return h.length; });
+    var partner = G.partner(seat);
+    var opps = [(seat + 1) % 4, (seat + 3) % 4];
+    var minOpp = Math.min.apply(null, opps.map(function (o) { return counts[o] || 99; }));
+
+    if (skill === 'easy') {
+      legal.sort(function (a, b) { return G.strength(a.combo) - G.strength(b.combo) || a.cards.length - b.cards.length; });
+      if (!cur) {
+        var nonBomb = legal.filter(function (c) { return !G.isBomb(c.combo); });
+        var pool = nonBomb.length ? nonBomb : legal;
+        return play(pool[Math.floor(random() * Math.min(3, pool.length))]);
+      }
+      var nb = legal.filter(function (c) { return !G.isBomb(c.combo); });
+      if (nb.length) return random() < 0.85 ? play(nb[0]) : { type: 'pass' };
+      return random() < 0.4 ? play(legal[0]) : { type: 'pass' };
+    }
+
+    var hard = skill === 'hard';
+    function cost(c) {
+      var r = c.combo.rank, after = remaining(hand, c);
+      var base = hard ? estTurns(after, level) * 6 + r * 0.8 : r;
+      base += c.wilds * (hard ? 5 : 7) + breakPenalty(c, hand, level);
+      if (G.isBomb(c.combo)) base += 40 + G.strength(c.combo) / 20;
+      return base;
+    }
+
+    if (!cur) {
+      var leads = all.filter(function (c) { return !G.isBomb(c.combo); });
+      if (!leads.length) leads = all;
+      var scored = leads.map(function (c) {
+        var s = cost(c) - c.cards.length * (hard ? 0.6 : 1.4);
+        if (hard) {
+          // an opponent about to go out: avoid leading what they can follow cheaply
+          if (minOpp <= 2 && c.combo.type === 'single') s += 12 - c.combo.rank * 0.5;
+          if (minOpp <= 2 && c.cards.length > minOpp) s -= 6;
+          // partner nearly out: feed small singles or pairs they can beat
+          if (counts[partner] > 0 && counts[partner] <= 2 && c.cards.length === counts[partner]) s -= 8 - c.combo.rank * 0.3;
+        }
+        return { c: c, s: s };
+      });
+      scored.sort(function (a, b) { return a.s - b.s; });
+      return play(scored[0].c);
+    }
+
+    var fromPartner = cur.seat === partner;
+    if (fromPartner) {
+      // Let the partner keep the trick unless we can take it cheaply and the
+      // partner is not close to going out.
+      if (!hard || counts[partner] <= 8) return { type: 'pass' };
+      var cheap = legal.filter(function (c) { return !G.isBomb(c.combo) && c.wilds === 0 && c.combo.rank <= 10 && breakPenalty(c, hand, level) === 0; });
+      if (!cheap.length) return { type: 'pass' };
+      cheap.sort(function (a, b) { return cost(a) - cost(b); });
+      return play(cheap[0]);
+    }
+
+    var curCount = counts[cur.seat];
+    var urgent = curCount <= 6 || minOpp <= 3;
+    var nonBombs = legal.filter(function (c) { return !G.isBomb(c.combo); });
+    nonBombs.sort(function (a, b) { return cost(a) - cost(b); });
+    if (nonBombs.length) {
+      var best = nonBombs[0];
+      var pricey = best.wilds > 0 || breakPenalty(best, hand, level) >= 14 || best.combo.rank >= 15;
+      if (!pricey || urgent || hand.length <= 8) {
+        if (hard && urgent) {
+          // block hard: play the strongest non-bomb so the opponent cannot follow
+          var top = nonBombs.slice().sort(function (a, b) { return b.combo.rank - a.combo.rank; })[0];
+          if (curCount <= 2) return play(top);
+        }
+        return play(best);
+      }
+      if (best.combo.rank < 15 && random() < 0.5) return play(best);
+    }
+    var bombs = legal.filter(function (c) { return G.isBomb(c.combo); });
+    if (bombs.length) {
+      bombs.sort(function (a, b) { return G.strength(a.combo) - G.strength(b.combo); });
+      var afterBomb = remaining(hand, bombs[0]);
+      var worth = urgent || afterBomb.length <= 6 || (cur.combo.rank >= 14 && hand.length <= 12) ||
+        (hard && estTurns(afterBomb, level) <= 2);
+      if (worth) return play(bombs[0]);
+    }
+    return { type: 'pass' };
+  }
+
+  function play(c) { return { type: 'play', cards: c.cards.map(function (x) { return x.id; }), combo: c.combo.type }; }
+
+  // Hints for a human: every legal play from cheapest to strongest.
+  function hints(state, seat) {
+    var hand = state.hands ? state.hands[seat] : state.hand;
+    var level = state.level;
+    var last = state.trick && state.trick.last && state.trick.last.seat !== seat ? state.trick.last.combo : null;
+    var all = G.candidates(hand, level).filter(function (c) { return G.beats(c.combo, last); });
+    all.sort(function (a, b) {
+      return (G.isBomb(a.combo) - G.isBomb(b.combo)) || (a.wilds - b.wilds) || G.strength(a.combo) - G.strength(b.combo) || b.cards.length - a.cards.length;
+    });
+    return all;
+  }
+
+  return { SKILLS: SKILLS, decide: decide, hints: hints, estTurns: estTurns };
+});
+
+</script>
+<script>
+/* Guandan client: menu, online lobby and the table. Works in two modes:
+   local (engine runs in the page, computer players fill three seats) and
+   online (a room on the game server, friends on their own phones). */
+(function () {
+  'use strict';
+  var G = window.Guandan, B = window.GuandanBots;
+  var app = document.getElementById('app');
+  var ctrl = null, view = null, room = null;
+  var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0;
+  var SKILL_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
+
+  function h(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === 'class') e.className = attrs[k];
+      else if (k === 'text') e.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+      else if (attrs[k] !== false && attrs[k] != null) e.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+  function toast(msg) {
+    var old = app.querySelector('.toast'); if (old) old.remove();
+    var t = h('div', { class: 'toast', role: 'alert', text: msg });
+    app.appendChild(t);
+    setTimeout(function () { t.remove(); }, 2600);
+  }
+  function teamTag(t, mine) { return h('span', { class: 'tag t' + (t === mine ? 0 : 1), text: t === mine ? 'Your team' : 'Opponents' }); }
+
+  // ---------- online availability ----------
+  var serverBase = null; // '' when the page is served by the game server
+  function probeServer(cb) {
+    if (location.protocol.indexOf('http') !== 0) return cb(false);
+    fetch('health').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      serverBase = j && j.guandan ? '' : null; cb(serverBase !== null);
+    }).catch(function () { cb(false); });
+  }
+
+  // ---------- menu ----------
+  function skillSelect(id, val) {
+    var s = h('select', { id: id });
+    B.SKILLS.forEach(function (k) { s.appendChild(h('option', { value: k, text: SKILL_LABEL[k], selected: k === val ? '' : null })); });
+    return s;
+  }
+  function showMenu() {
+    stopCtrl();
+    var name = store('gd.name') || '';
+    var saved = store('gd.local');
+    var nameInput = h('input', { type: 'text', id: 'player-name', maxlength: '14', placeholder: 'Your name', value: name, autocomplete: 'off' });
+    function getName() { var n = nameInput.value.trim() || 'You'; store('gd.name', n); return n; }
+    var online = h('div', { class: 'panel', id: 'online-panel' }, [
+      h('h2', { text: 'Play with friends' }),
+      h('p', { id: 'online-note', text: 'Checking for the game server…' })
+    ]);
+    app.replaceChildren(h('div', { class: 'screen menu' }, [
+      h('div', { class: 'brand' }, [h('h1', { text: 'Guandan' }), h('span', { class: 'han', text: '掼蛋' })]),
+      h('p', { class: 'tagline', text: 'Two decks, two teams, bombs welcome. First team to pass level A wins.' }),
+      h('div', { class: 'panel' }, [h('div', { class: 'field' }, [h('label', { for: 'player-name', text: 'Name' }), nameInput])]),
+      h('div', { class: 'panel' }, [
+        h('h2', { text: 'Play against the computer' }),
+        h('div', { class: 'field' }, [h('label', { for: 'sk-partner', text: 'Your partner' }), skillSelect('sk-partner', store('gd.sk2') || 'normal')]),
+        h('div', { class: 'field' }, [h('label', { for: 'sk-right', text: 'Opponent on your right' }), skillSelect('sk-right', store('gd.sk1') || 'normal')]),
+        h('div', { class: 'field' }, [h('label', { for: 'sk-left', text: 'Opponent on your left' }), skillSelect('sk-left', store('gd.sk3') || 'normal')]),
+        h('div', { class: 'row' }, [
+          saved ? h('button', { class: 'btn', id: 'resume', text: 'Resume game', onclick: function () { startLocal(null, saved); } }) : null,
+          h('button', { class: 'btn primary', id: 'start-solo', text: 'New game', onclick: function () {
+            var sk = [null, val('sk-right'), val('sk-partner'), val('sk-left')];
+            [1, 2, 3].forEach(function (i) { store('gd.sk' + i, sk[i]); });
+            startLocal([
+              { type: 'human', name: getName() },
+              { type: 'bot', skill: sk[1], name: 'East' }, { type: 'bot', skill: sk[2], name: 'Partner' }, { type: 'bot', skill: sk[3], name: 'West' }
+            ]);
+          } })
+        ])
+      ]),
+      online,
+      h('button', { class: 'btn', text: 'How to play', onclick: showRules })
+    ]));
+    function val(id) { return document.getElementById(id).value; }
+    probeServer(function (ok) {
+      var note = document.getElementById('online-note');
+      if (!note) return;
+      if (!ok) { note.textContent = 'Online rooms need the Guandan game server. This page is running without one, so only play against the computer is available here.'; return; }
+      note.textContent = 'Create a room and share the code. Empty seats are filled by computer players.';
+      var code = h('input', { type: 'text', id: 'room-code', maxlength: '4', placeholder: 'Room code', autocapitalize: 'characters', autocomplete: 'off', value: (new URLSearchParams(location.search).get('room') || '').toUpperCase() });
+      online.appendChild(h('button', { class: 'btn primary', id: 'create-room', text: 'Create a room', onclick: function () { startOnline({ t: 'create', name: getName() }); } }));
+      online.appendChild(h('div', { class: 'row' }, [code, h('button', { class: 'btn', id: 'join-room', text: 'Join', onclick: function () {
+        var c = code.value.trim().toUpperCase(); if (c.length !== 4) return toast('Enter the 4-letter room code.');
+        startOnline({ t: 'join', code: c, name: getName() });
+      } })]));
+    });
+    var last = store('gd.room');
+    if (last && !showMenu.triedRejoin) { showMenu.triedRejoin = true; probeServer(function (ok) { if (ok) startOnline({ t: 'join', code: last, name: getName(), quiet: true }); }); }
+  }
+
+  function showRules() {
+    overlay([
+      h('h2', { text: 'How to play' }),
+      h('ul', null, [
+        'You and the player across from you are partners. Be the first to play all your cards.',
+        'Lead any combination. Others must beat it with the same kind, higher, or pass.',
+        'Combinations: single, pair, triple, full house, straight of five, three consecutive pairs, two consecutive triples.',
+        'Bombs beat everything: four or more of a kind, a straight flush, or all four jokers.',
+        'The level card ranks just below the jokers. The heart level card (gold) is wild.',
+        'The winning team goes up 1 to 3 levels. Pass level A to win the match.',
+        'The loser of a hand gives their best card to the winner, who returns a card of 10 or lower.'
+      ].map(function (t) { return h('li', { text: t }); })),
+      h('button', { class: 'btn primary', text: 'Close', onclick: closeOverlay })
+    ]);
+  }
+
+  // ---------- controllers ----------
+  function stopCtrl() { if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
+
+  function startLocal(seats, savedJson) {
+    stopCtrl();
+    var state, timer = null;
+    if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
+    if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); }
+    dismissedResult = 0;
+    function emit() {
+      store('gd.local', state.phase === 'gameOver' ? null : JSON.stringify(state));
+      onView(G.viewFor(state, 0));
+      clearTimeout(timer);
+      var bots = G.pendingSeats(state).filter(function (s) { return state.seats[s].type === 'bot'; });
+      if (bots.length) timer = setTimeout(function () {
+        var s = bots[0], a = B.decide(state, s, state.seats[s].skill);
+        var r = G.applyAction(state, s, a);
+        if (!r.ok) G.applyAction(state, s, { type: 'pass' });
+        emit();
+      }, state.phase === 'return' ? 500 : 850);
+    }
+    ctrl = {
+      mode: 'local',
+      act: function (a) { var r = G.applyAction(state, 0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
+      stop: function () { clearTimeout(timer); },
+      leave: function () { showMenu(); },
+      restart: function () { store('gd.local', null); startLocal(state.seats); }
+    };
+    emit();
+  }
+
+  function startOnline(first) {
+    stopCtrl();
+    var token = store('gd.token');
+    if (!token) { token = Math.random().toString(36).slice(2) + Date.now().toString(36); store('gd.token', token); }
+    var ws, closed = false, retries = 0, quiet = first.quiet;
+    function connect(msg) {
+      ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws');
+      ws.onopen = function () { retries = 0; send(msg); };
+      ws.onmessage = function (ev) {
+        var m = JSON.parse(ev.data);
+        if (m.t === 'room') { room = m.room; store('gd.room', room.code); if (!room.started) showLobby(); }
+        else if (m.t === 'view') { onView(m.view); }
+        else if (m.t === 'error') {
+          if (m.fatal) { store('gd.room', null); closed = true; ws.close(); if (!quiet) { showMenu(); toast(m.msg); } else showMenu(); }
+          else toast(m.msg);
+        }
+        quiet = false;
+      };
+      ws.onclose = function () {
+        if (closed) return;
+        if (retries++ < 8 && room) setTimeout(function () { connect({ t: 'join', code: room.code, name: store('gd.name') || 'You' }); }, 600 * retries);
+        else { showMenu(); toast('Lost the connection to the game server.'); }
+      };
+    }
+    function send(m) { m.token = token; if (ws.readyState === 1) ws.send(JSON.stringify(m)); }
+    ctrl = {
+      mode: 'online', send: send,
+      act: function (a) { send({ t: 'act', action: a }); return true; },
+      stop: function () { closed = true; try { ws.close(); } catch (e) {} },
+      leave: function () { send({ t: 'leave' }); store('gd.room', null); setTimeout(showMenu, 50); },
+      restart: function () { send({ t: 'restart' }); }
+    };
+    delete first.quiet;
+    connect(first);
+  }
+
+  // ---------- lobby ----------
+  function showLobby() {
+    var me = room.you;
+    var rows = room.seats.map(function (s, i) {
+      var label = s.type === 'human' ? s.name + (i === me.seat ? ' (you)' : '') + (s.connected ? '' : ' · offline')
+        : s.type === 'bot' ? (me.isHost ? 'Computer' : 'Computer · ' + SKILL_LABEL[s.skill]) : 'Open seat';
+      var controls = [];
+      if (s.type !== 'human') {
+        if (i !== me.seat) controls.push(h('button', { class: 'btn small', text: 'Sit', onclick: function () { ctrl.send({ t: 'sit', seat: i }); } }));
+        if (me.isHost) {
+          var sel = h('select', { id: 'seat-kind-' + i, 'aria-label': 'Seat ' + (i + 1), onchange: function () {
+            ctrl.send({ t: 'setSeat', seat: i, kind: sel.value === 'open' ? 'open' : 'bot', skill: sel.value });
+          } });
+          [['open', 'Open'], ['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']].forEach(function (o) {
+            sel.appendChild(h('option', { value: o[0], text: o[1], selected: (s.type === 'open' ? 'open' : s.skill) === o[0] ? '' : null }));
+          });
+          controls.push(sel);
+        }
+      }
+      return h('div', { class: 'seatrow' }, [h('span', { class: 'tag t' + (i % 2), text: i % 2 === 0 ? 'Team A' : 'Team B' }), h('span', { class: 'who', text: label })].concat(controls));
+    });
+    var link = location.origin + location.pathname + '?room=' + room.code;
+    app.replaceChildren(h('div', { class: 'screen menu' }, [
+      h('div', { class: 'panel' }, [
+        h('p', { text: 'Room code' }),
+        h('div', { class: 'code', id: 'room-code-show', text: room.code }),
+        h('button', { class: 'btn small', text: 'Copy invite link', onclick: function () {
+          var done = function () { toast('Invite link copied.'); };
+          try { navigator.clipboard.writeText(link).then(done, function () { toast(link); }); } catch (e) { toast(link); }
+        } })
+      ]),
+      h('div', { class: 'panel' }, [
+        h('h2', { text: 'Seats' }),
+        h('p', { text: 'Partners sit across from each other: seats 1 and 3 against seats 2 and 4. Open seats become Normal computer players when the game starts.' }),
+        h('div', { class: 'seatlist' }, rows)
+      ]),
+      me.isHost ? h('button', { class: 'btn primary', id: 'start-room', text: 'Start game', onclick: function () { ctrl.send({ t: 'start' }); } })
+        : h('p', { class: 'note', text: 'Waiting for the host to start the game.' }),
+      h('button', { class: 'btn', text: 'Leave room', onclick: function () { ctrl.leave(); } })
+    ]));
+  }
+
+  // ---------- table ----------
+  function cardEl(c, cls) {
+    var level = view.level, wild = G.isWild(c, level), joker = G.isJoker(c);
+    var red = c.suit === 'H' || c.suit === 'D';
+    var e = h('div', { class: cls + (joker ? (c.rank === G.BJ ? ' joker-big' : ' joker-small') : (red ? ' red' : '')) + (wild ? ' wild' : '') });
+    var rank = joker ? 'JK' : G.rankName(c.rank), suit = joker ? (c.rank === G.BJ ? '★' : '☆') : G.SUIT_SYMBOL[c.suit];
+    if (cls === 'mini') { e.appendChild(h('span', { text: rank })); e.appendChild(h('span', { class: 's', text: suit })); }
+    else {
+      e.appendChild(h('span', { class: 'corner' }, [rank, h('span', { class: 's', text: suit })]));
+      e.appendChild(h('span', { class: 'pip', text: suit }));
+      if (wild) e.appendChild(h('span', { class: 'lv', text: 'WILD' }));
+      else if (!joker && c.rank === level) e.appendChild(h('span', { class: 'lv', text: 'LEVEL' }));
+    }
+    e.setAttribute('aria-label', G.cardName(c) + (wild ? ', wild' : ''));
+    return e;
+  }
+  function playedEl(act, winning, maxW) {
+    var box = h('div', { class: 'played' + (winning ? ' win' : '') });
+    if (!act) return box;
+    if (act.type === 'pass') { box.appendChild(h('span', { class: 'passed', text: 'Pass' })); return box; }
+    var n = act.cards.length, step = n > 1 ? Math.min(29, (maxW - 27) / (n - 1)) : 0;
+    act.cards.forEach(function (c, i) { var m = cardEl(c, 'mini'); if (i) m.style.marginLeft = (step - 27) + 'px'; box.appendChild(m); });
+    box.title = G.comboName(act.combo);
+    return box;
+  }
+  function plateEl(s) {
+    var myTeam = G.team(view.seat), seat = view.seats[s], cnt = view.counts[s];
+    var place = view.finished.indexOf(s);
+    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (view.turn === s ? ' turn' : '') + (seat.connected === false ? ' off' : '') }, [
+      h('span', { class: 'nm', text: seat.name + (seat.type === 'bot' ? ' 🤖' : '') }),
+      place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
+        : h('span', { class: 'cnt' + (cnt != null && cnt <= 5 ? ' low' : ''), text: cnt == null ? '10+' : String(cnt) })
+    ]);
+    return p;
+  }
+  function seatEl(s, pos, maxW) {
+    var winning = view.trick && view.trick.last && view.trick.last.seat === s;
+    return h('div', { class: 'seat ' + pos }, [plateEl(s), playedEl(view.lastAct[s], winning, maxW)]);
+  }
+
+  function pendingReturn() {
+    if (!view || view.phase !== 'return' || !view.tribute) return null;
+    return view.tribute.gifts.find(function (g) { return g.to === view.seat && !g.returned; }) || null;
+  }
+  function selectedCards() { return view.hand.filter(function (c) { return selected[c.id]; }); }
+  function currentToBeat() { return view.trick && view.trick.last && view.trick.last.seat !== view.seat ? view.trick.last.combo : null; }
+  function legalFor(cards) { var cur = currentToBeat(); return G.classify(cards, view.level).filter(function (c) { return G.beats(c, cur); }); }
+
+  function onView(v) {
+    var prev = view;
+    view = v;
+    // keep only selections still in hand
+    var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
+    Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
+    if (!prev || prev.turn !== v.turn || prev.phase !== v.phase || prev.hand.length !== v.hand.length) { hintIdx = -1; hintList = null; }
+    renderGame();
+    if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
+    else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
+  }
+
+  function renderGame() {
+    var v = view, me = v.seat, myTeam = G.team(me);
+    var right = (me + 1) % 4, top = (me + 2) % 4, left = (me + 3) % 4;
+    var W = Math.min(app.clientWidth || 375, 520) - 16;
+    var myTurn = v.phase === 'play' && v.turn === me;
+    var ret = pendingReturn();
+    var lv = G.rankName(v.level);
+
+    var status, you = false;
+    if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
+    else if (v.phase === 'return') status = 'Waiting for the return tribute…';
+    else if (myTurn) { status = currentToBeat() ? 'Your turn. Beat ' + G.comboName(currentToBeat()) + ' or pass.' : 'Your lead. Play any combination.'; you = true; }
+    else if (v.phase === 'play') status = v.hand.length ? v.seats[v.turn].name + ' is thinking…' : 'You are out. Watching the rest of the hand.';
+    else status = '';
+
+    var sel = selectedCards(), info = '', bad = false, legal = [];
+    if (sel.length && v.phase === 'play') {
+      var all = G.classify(sel, v.level); legal = legalFor(sel);
+      if (!all.length) { info = 'Not a valid combination'; bad = true; }
+      else if (!legal.length && myTurn) { info = G.comboName(all[all.length - 1]) + ' does not beat the play'; bad = true; }
+      else info = (legal.length ? legal : all).map(G.comboName).join(' or ');
+    } else if (v.tribute && v.tribute.gifts.length && v.phase === 'return') {
+      info = v.tribute.gifts.map(function (g) { return v.seats[g.from].name + ' gave ' + G.cardName(g.card) + ' to ' + v.seats[g.to].name; }).join(' · ');
+    }
+
+    var game = h('div', { class: 'screen', id: 'game' }, [
+      h('div', { class: 'score' }, [
+        h('div', { class: 'team us' + (v.levelTeam === myTeam ? ' declarer' : ''), title: 'Your team level' }, ['Us ', h('b', { text: G.rankName(v.levels[myTeam]) })]),
+        h('div', { class: 'team them' + (v.levelTeam !== myTeam ? ' declarer' : ''), title: 'Opponents level' }, ['Them ', h('b', { text: G.rankName(v.levels[1 - myTeam]) })]),
+        h('div', { class: 'mid' }, ['Hand ' + v.handNo + ' · level ', h('strong', { text: lv }), h('br'), h('span', { text: 'wild ' }), h('strong', { text: lv + '♥' })]),
+        h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
+      ]),
+      h('div', { class: 'table' }, [
+        seatEl(top, 'top', W * 0.8),
+        h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
+        h('div', { class: 'mine' }, [
+          playedEl(v.lastAct[me], v.trick && v.trick.last && v.trick.last.seat === me, W * 0.8),
+          h('div', { class: 'status' + (you ? ' you' : ''), id: 'status', text: status, 'aria-live': 'polite' })
+        ])
+      ]),
+      h('div', { class: 'selinfo' + (bad ? ' bad' : ''), id: 'selinfo', text: info }),
+      h('div', { class: 'handwrap' }, [handEl(W, ret)]),
+      ret ? h('div', { class: 'actions' }, [
+        h('span'), h('span'),
+        h('button', { class: 'btn primary', id: 'btn-return', text: 'Return card', disabled: sel.length === 1 ? null : '', onclick: function () { ctrl.act({ type: 'return', card: sel[0].id }); selected = {}; } })
+      ]) : h('div', { class: 'actions' }, [
+        h('button', { class: 'btn', id: 'btn-pass', text: 'Pass', disabled: myTurn && currentToBeat() ? null : '', onclick: function () { selected = {}; ctrl.act({ type: 'pass' }); } }),
+        h('button', { class: 'btn', id: 'btn-hint', text: sel.length && !myTurn ? 'Clear' : 'Hint', disabled: v.phase === 'play' && v.hand.length ? null : '', onclick: myTurn ? doHint : function () { selected = {}; renderGame(); } }),
+        h('button', { class: 'btn primary', id: 'btn-play', text: 'Play', disabled: myTurn && legal.length ? null : '', onclick: function () { doPlay(sel, legal); } })
+      ])
+    ]);
+    var ov = [].slice.call(app.querySelectorAll('.overlay, .toast'));
+    app.replaceChildren.apply(app, [game].concat(ov));
+  }
+
+  function handEl(W, ret) {
+    var v = view, level = v.level;
+    var hand = h('div', { class: 'hand', id: 'hand' });
+    var cols = [], keyOf = {};
+    v.hand.forEach(function (c) {
+      var k = G.isWild(c, level) ? 99 : G.value(c, level);
+      if (keyOf[k] == null) { keyOf[k] = cols.length; cols.push([]); }
+      cols[keyOf[k]].push(c);
+    });
+    var wrapH = window.innerHeight <= 640 ? 200 : 236;
+    var cw = 46, ch = 64, n = cols.length;
+    var stepX = n > 1 ? Math.min(cw + 3, (W - cw) / (n - 1)) : 0;
+    var x0 = (W - (stepX * (n - 1) + cw)) / 2;
+    var maxLen = cols.reduce(function (m, c) { return Math.max(m, c.length); }, 1);
+    var stepY = maxLen > 1 ? Math.min(24, (wrapH - ch - 12) / (maxLen - 1)) : 0;
+    var options = ret ? G.returnOptions(v.hand, level, v.rules) : null;
+    cols.forEach(function (col, ci) {
+      col.forEach(function (c, ri) {
+        var e = cardEl(c, 'card');
+        // stack upward: first card of a column sits at the bottom, on top
+        e.style.left = (x0 + ci * stepX) + 'px';
+        e.style.top = (wrapH - ch - ri * stepY) + 'px';
+        e.style.zIndex = String(ci * 20 + (20 - ri));
+        e.dataset.id = c.id;
+        e.setAttribute('role', 'button'); e.tabIndex = 0;
+        if (selected[c.id]) e.classList.add('sel');
+        if (options && options.indexOf(c) < 0) e.classList.add('dim');
+        e.addEventListener('click', function () { toggle(c, !!ret); });
+        e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(c, !!ret); } });
+        hand.appendChild(e);
+      });
+    });
+    return hand;
+  }
+  function toggle(c, single) {
+    if (single) { var was = selected[c.id]; selected = {}; if (!was) selected[c.id] = 1; }
+    else if (selected[c.id]) delete selected[c.id]; else selected[c.id] = 1;
+    hintIdx = -1;
+    renderGame();
+  }
+  function doHint() {
+    if (!hintList) hintList = B.hints(view, view.seat);
+    if (!hintList.length) { toast('Nothing in your hand beats that. Pass.'); return; }
+    hintIdx = (hintIdx + 1) % hintList.length;
+    selected = {};
+    hintList[hintIdx].cards.forEach(function (c) { selected[c.id] = 1; });
+    var keep = hintIdx; renderGame(); hintIdx = keep;
+  }
+  function doPlay(sel, legal) {
+    var ids = sel.map(function (c) { return c.id; });
+    if (legal.length > 1) {
+      overlay([
+        h('h2', { text: 'Play these cards as…' }),
+        h('p', { text: 'Your wild card allows more than one reading.' })
+      ].concat(legal.slice().reverse().map(function (c) {
+        return h('button', { class: 'btn', text: G.comboName(c), onclick: function () { closeOverlay(); selected = {}; ctrl.act({ type: 'play', cards: ids, combo: c.type }); } });
+      })).concat([h('button', { class: 'btn', text: 'Cancel', onclick: closeOverlay })]));
+      return;
+    }
+    selected = {};
+    ctrl.act({ type: 'play', cards: ids, combo: legal[0].type });
+  }
+
+  // ---------- overlays ----------
+  function overlay(kids, kind) {
+    closeOverlay();
+    app.appendChild(h('div', { class: 'overlay', 'data-kind': kind || 'info', role: 'dialog', 'aria-modal': 'true' }, [h('div', { class: 'sheet' }, kids)]));
+  }
+  function closeOverlay() { var o = app.querySelector('.overlay'); if (o) o.remove(); }
+
+  function showResult() {
+    var v = view, r = v.result, myTeam = G.team(v.seat);
+    if (!r) return;
+    var won = r.winnerTeam === myTeam;
+    var title = r.gameOver ? (won ? 'Your team passed A. You win the match!' : 'The opponents passed A and win the match.')
+      : (won ? 'Your team wins the hand' : 'The opponents win the hand');
+    var detail = r.gameOver ? '' : (won ? 'Your team goes' : 'They go') + ' up ' + r.up + (r.up === 1 ? ' level' : ' levels') + '. Next hand is played at level ' + G.rankName(v.level) + '.';
+    var canNext = ctrl.mode === 'local' || (room && room.you.isHost);
+    overlay([
+      h('h2', { text: title }),
+      h('ol', null, r.order.map(function (s, i) {
+        var tied = i >= v.finished.length && r.order.length - v.finished.length === 2;
+        return h('li', { class: 'big' }, [v.seats[s].name + (s === v.seat ? ' (you)' : '') + (tied ? ' · still holding cards' : '') + ' ', teamTag(G.team(s), myTeam)]);
+      })),
+      detail ? h('p', { text: detail }) : null,
+      r.note ? h('p', { text: r.note }) : null,
+      r.gameOver
+        ? h('div', { class: 'row' }, [h('button', { class: 'btn', text: 'Menu', onclick: function () { ctrl.leave(); } }), canNext ? h('button', { class: 'btn primary', id: 'btn-again', text: 'Play again', onclick: function () { ctrl.restart(); } }) : null])
+        : (canNext ? h('button', { class: 'btn primary', id: 'btn-next', text: 'Deal next hand', onclick: function () { ctrl.act({ type: 'next' }); } })
+          : h('p', { text: 'Waiting for the host to deal the next hand.' })),
+      h('button', { class: 'btn small', text: 'Look at the table', onclick: function () { dismissedResult = v.handNo; closeOverlay(); showPeekBar(); } })
+    ], 'result');
+  }
+  function showPeekBar() { toast('Open the menu (☰) to bring the result back.'); }
+
+  function showGameMenu() {
+    var v = view;
+    overlay([
+      h('h2', { text: 'Game menu' }),
+      (v.phase === 'handOver' || v.phase === 'gameOver') ? h('button', { class: 'btn primary', text: 'Show hand result', onclick: function () { dismissedResult = 0; showResult(); } }) : null,
+      h('p', { text: 'Recent plays' }),
+      h('div', null, v.log.slice(-12).reverse().map(function (l) { return h('div', { class: 'logline', text: l.msg }); })),
+      h('button', { class: 'btn', text: 'How to play', onclick: showRules }),
+      h('button', { class: 'btn', text: ctrl.mode === 'local' ? 'Save and go to menu' : 'Leave room', onclick: function () { ctrl.leave(); } }),
+      h('button', { class: 'btn primary', text: 'Back to the table', onclick: closeOverlay })
+    ]);
+  }
+
+  window.addEventListener('resize', function () { if (view) renderGame(); });
+  showMenu();
+})();
+
+</script>
