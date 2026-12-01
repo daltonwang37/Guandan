@@ -100,7 +100,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .joker-big { background: #c2262e; color: #fff; }
 .joker-small { background: #2b2f36; color: #fff; }
 
-.handwrap { position: relative; height: 236px; flex: none; margin-top: 4px; }
+.handwrap { isolation: isolate; position: relative; height: 236px; flex: none; margin-top: 4px; }
 .hand { position: absolute; inset: 0; }
 .card { position: absolute; width: 46px; height: 64px; cursor: pointer; transition: transform 90ms ease, box-shadow 90ms ease; }
 .card .corner { position: absolute; left: 3px; top: 2px; font-size: 15px; font-weight: 700; line-height: 1; white-space: nowrap; letter-spacing: -0.03em; }
@@ -114,6 +114,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .actions { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; padding-block: 6px 10px; flex: none; }
 .selinfo { text-align: center; font-size: 13px; min-height: 18px; color: var(--ink-dim); flex: none; }
 .selinfo.bad { color: var(--danger); }
+.selinfo.anti { color: #ffe08a; font-weight: 700; font-size: 14px; }
+.anti-badge { align-self: center; font-size: 40px; font-weight: 800; letter-spacing: 4px; color: #2b0f0c; background: #ffd34d; border-radius: 14px; padding: 6px 18px; box-shadow: 0 0 24px rgba(255, 211, 77, 0.6); }
+.overlay[data-kind=anti] .sheet { border: 2px solid #ffd34d; text-align: center; }
 
 /* ---- overlays ---- */
 .overlay { position: absolute; inset: 0; background: rgba(3, 20, 15, 0.82); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 20; }

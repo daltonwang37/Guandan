@@ -110,7 +110,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .joker-big { background: #c2262e; color: #fff; }
 .joker-small { background: #2b2f36; color: #fff; }
 
-.handwrap { position: relative; height: 236px; flex: none; margin-top: 4px; }
+.handwrap { isolation: isolate; position: relative; height: 236px; flex: none; margin-top: 4px; }
 .hand { position: absolute; inset: 0; }
 .card { position: absolute; width: 46px; height: 64px; cursor: pointer; transition: transform 90ms ease, box-shadow 90ms ease; }
 .card .corner { position: absolute; left: 3px; top: 2px; font-size: 15px; font-weight: 700; line-height: 1; white-space: nowrap; letter-spacing: -0.03em; }
@@ -124,6 +124,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .actions { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; padding-block: 6px 10px; flex: none; }
 .selinfo { text-align: center; font-size: 13px; min-height: 18px; color: var(--ink-dim); flex: none; }
 .selinfo.bad { color: var(--danger); }
+.selinfo.anti { color: #ffe08a; font-weight: 700; font-size: 14px; }
+.anti-badge { align-self: center; font-size: 40px; font-weight: 800; letter-spacing: 4px; color: #2b0f0c; background: #ffd34d; border-radius: 14px; padding: 6px 18px; box-shadow: 0 0 24px rgba(255, 211, 77, 0.6); }
+.overlay[data-kind=anti] .sheet { border: 2px solid #ffd34d; text-align: center; }
 
 /* ---- overlays ---- */
 .overlay { position: absolute; inset: 0; background: rgba(3, 20, 15, 0.82); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 20; }
@@ -521,12 +524,14 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var doubleDown = team(prev[1]) === team(first);
     var payers = doubleDown ? [prev[2], prev[3]] : [prev[3]];
     var receivers = doubleDown ? [prev[0], prev[1]] : [prev[0]];
-    var bigJokers = 0;
-    payers.forEach(function (p) { state.hands[p].forEach(function (c) { if (c.rank === BJ) bigJokers++; }); });
-    if (bigJokers >= 2) {
-      // Anti-tribute: the payers hold both big jokers, so no tribute this hand.
-      log(state, 'Tribute refused: ' + payers.map(function (p) { return seatName(state, p); }).join(' and ') + ' hold both big jokers.');
-      state.tribute = { anti: true, gifts: [] };
+    // Anti-tribute (抗贡): the player(s) who owe tribute hold both big jokers between them
+    // (in a double tribute one may hold both, or each may hold one). No tribute, first place leads.
+    var holders = [];
+    payers.forEach(function (p) { state.hands[p].forEach(function (c) { if (c.rank === BJ) holders.push(p); }); });
+    if (holders.length >= 2) {
+      var who = holders[0] === holders[1] ? seatName(state, holders[0]) + ' holds' : seatName(state, holders[0]) + ' and ' + seatName(state, holders[1]) + ' hold';
+      log(state, 'Anti-tribute (抗贡): ' + who + ' both big jokers, so no tribute this hand. ' + seatName(state, first) + ' (first place) leads.');
+      state.tribute = { anti: true, gifts: [], payers: payers, jokerHolders: holders, leader: first };
       beginPlay(state, first);
       return;
     }
@@ -548,17 +553,19 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       gft.returned = null;
       log(state, seatName(state, gft.from) + ' gives ' + cardName(gft.card) + ' as tribute to ' + seatName(state, gft.to) + '.');
     });
-    state.tribute = { anti: false, gifts: gifts, leader: gifts[0].from };
+    state.tribute = { anti: false, gifts: gifts, payers: payers, leader: gifts[0].from };
     state.phase = 'return';
     state.turn = null;
   }
 
-  // RULE GUESS: the returned card must be 10 or lower in natural rank (rules.returnTributeMaxRank);
-  // if the receiver has no such card, any card may be returned.
+  // The returned card must be 10 or lower in natural rank (rules.returnTributeMaxRank).
+  // If the receiver has no such card, they return their lowest card (competition rule).
   function returnOptions(hand, level, rules) {
     var max = (rules || DEFAULT_RULES).returnTributeMaxRank;
     var low = hand.filter(function (c) { return !isJoker(c) && c.rank <= max; });
-    return low.length ? low : hand.slice();
+    if (low.length) return low;
+    var min = Math.min.apply(null, hand.map(function (c) { return value(c, level); }));
+    return hand.filter(function (c) { return value(c, level) === min; });
   }
 
   function beginPlay(state, leader) {
@@ -599,7 +606,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       var hand = state.hands[seat];
       var card = hand.find(function (c) { return c.id === action.card; });
       if (!card) return err('That card is not in your hand.');
-      if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of 10 or lower.');
+      if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of ' + rankName(state.rules.returnTributeMaxRank) + ' or lower (or your lowest card if you have none).');
       removeCards(hand, [card.id]);
       state.hands[gift.from].push(card);
       state.hands[gift.from] = sortCards(state.hands[gift.from], state.level);
@@ -750,8 +757,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       finished: state.finished.slice(),
       tribute: state.tribute ? {
         anti: state.tribute.anti,
+        payers: state.tribute.payers || [],
+        jokerHolders: state.tribute.jokerHolders || [],
+        leader: state.tribute.leader,
         gifts: state.tribute.gifts.map(function (g) { return { from: g.from, to: g.to, card: g.card, returned: g.returned ? (g.to === seat || g.from === seat ? g.returned : true) : null }; })
       } : null,
+      // true until the first card of the hand is played
+      fresh: state.phase === 'play' && state.hands.every(function (h) { return h.length === 27; }),
       result: state.result,
       winner: state.winner,
       log: state.log.slice(-30)
@@ -759,6 +771,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   }
 
   return {
+    setupTribute: setupTribute, // exported for tests
     DEFAULT_RULES: DEFAULT_RULES, SJ: SJ, BJ: BJ, LEVEL_VALUE: LEVEL_VALUE, SUIT_SYMBOL: SUIT_SYMBOL,
     rng: rng, makeDeck: makeDeck, isJoker: isJoker, isWild: isWild, value: value,
     sortCards: sortCards, rankName: rankName, cardName: cardName, comboName: comboName,
@@ -981,7 +994,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   var G = window.Guandan, B = window.GuandanBots;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
-  var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0;
+  var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0, seenTribute = 0;
   var SKILL_LABEL = { easy: 'Easy', normal: 'Normal', hard: 'Hard' };
 
   function h(tag, attrs, kids) {
@@ -1080,7 +1093,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         'Bombs beat everything: four or more of a kind, a straight flush, or all four jokers.',
         'The level card ranks just below the jokers. The heart level card (gold) is wild.',
         'The winning team goes up 1 to 3 levels. Pass level A to win the match.',
-        'The loser of a hand gives their best card to the winner, who returns a card of 10 or lower.'
+        'The loser of a hand gives their best card (not the wild) to the winner, who returns a card of 10 or lower. If one team finishes 3rd and 4th, both pay, and the bigger card goes to first place.',
+        'Anti-tribute (抗贡): if the player(s) who owe tribute hold both big jokers, no tribute is paid and first place leads.'
       ].map(function (t) { return h('li', { text: t }); })),
       h('button', { class: 'btn primary', text: 'Close', onclick: closeOverlay })
     ]);
@@ -1261,6 +1275,36 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     renderGame();
     if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
+    // announce an anti-tribute once per hand, to every player
+    if (v.tribute && v.tribute.anti && v.fresh && seenTribute !== v.handNo) {
+      seenTribute = v.handNo;
+      showAntiTribute();
+    }
+  }
+
+  function who(s) { return s === view.seat ? 'You' : view.seats[s].name; }
+  function tributeSummary(v) {
+    var t = v.tribute;
+    if (!t) return '';
+    if (t.anti) return '抗贡 Anti-tribute: no tribute this hand. ' + who(t.leader) + (t.leader === v.seat ? ' lead.' : ' leads.');
+    return t.gifts.map(function (g) {
+      var back = g.returned && g.returned !== true ? ', got back ' + G.cardName(g.returned) : '';
+      return who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + who(g.to) + back;
+    }).join(' · ');
+  }
+  function showAntiTribute() {
+    var v = view, t = v.tribute, hs = t.jokerHolders || [];
+    var holder = hs.length && hs[0] === hs[1]
+      ? (hs[0] === v.seat ? 'You hold' : v.seats[hs[0]].name + ' holds') + ' both big jokers'
+      : hs.map(who).join(' and ') + ' hold one big joker each';
+    overlay([
+      h('div', { class: 'anti-badge', text: '抗贡' }),
+      h('h2', { text: 'Anti-tribute! No tribute this hand' }),
+      h('p', { class: 'big', text: holder + ', so the tribute is refused.' }),
+      h('p', { text: t.payers.length === 2 ? 'In a double tribute, the two losing players can refuse when they hold both big jokers between them.' : 'The player in last place can refuse to pay tribute when they hold both big jokers.' }),
+      h('p', { class: 'big', text: (t.leader === v.seat ? 'You lead' : v.seats[t.leader].name + ' (first place last hand) leads') + ' the first trick.' }),
+      h('button', { class: 'btn primary', text: 'Got it', onclick: closeOverlay })
+    ], 'anti');
   }
 
   function renderGame() {
@@ -1284,8 +1328,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       if (!all.length) { info = 'Not a valid combination'; bad = true; }
       else if (!legal.length && myTurn) { info = G.comboName(all[all.length - 1]) + ' does not beat the play'; bad = true; }
       else info = (legal.length ? legal : all).map(G.comboName).join(' or ');
-    } else if (v.tribute && v.tribute.gifts.length && v.phase === 'return') {
-      info = v.tribute.gifts.map(function (g) { return v.seats[g.from].name + ' gave ' + G.cardName(g.card) + ' to ' + v.seats[g.to].name; }).join(' · ');
+    } else if (v.tribute && (v.phase === 'return' || v.fresh)) {
+      // keep the tribute (or anti-tribute) visible until the first card of the hand is played
+      info = tributeSummary(v);
     }
 
     var game = h('div', { class: 'screen', id: 'game' }, [
@@ -1303,7 +1348,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
           h('div', { class: 'status' + (you ? ' you' : ''), id: 'status', text: status, 'aria-live': 'polite' })
         ])
       ]),
-      h('div', { class: 'selinfo' + (bad ? ' bad' : ''), id: 'selinfo', text: info }),
+      h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
       h('div', { class: 'handwrap' }, [handEl(W, ret)]),
       ret ? h('div', { class: 'actions' }, [
         h('span'), h('span'),

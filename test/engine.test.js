@@ -124,3 +124,53 @@ console.log('all tests passed');
   st = mk(); st.levels = [12, 5]; st.level = 12; finish(st, [0, 2]); assert.strictEqual(st.levels[0], 14, 'capped at A');
 }
 console.log('level A tests passed');
+
+// tribute, double tribute, anti-tribute and return tribute
+{
+  // filler hands: 27 cards each, from low ranks so the cards we plant decide the tribute
+  const fill = (planted, n = 27) => { const f = []; const ranks = [3, 4, 5, 6, 7, 8, 9]; let i = 0; while (planted.length + f.length < n) { f.push(C(ranks[i % 7] + 'SCDS'[Math.floor(i / 7) % 4])); i++; } return planted.concat(f); };
+  const mk = (order, hands, level = 2) => {
+    const st = G.createGame({ seed: 1, seats: [0, 1, 2, 3].map(i => ({ type: 'bot', name: 'P' + i })) });
+    st.level = level; st.prev = { order }; st.hands = hands.map(h => fill(H(h))); st.handNo = 2;
+    G.setupTribute(st); return st;
+  };
+  // single tribute (0 first, 3 last): last place pays highest card, never the wild 2H; payer leads after the return
+  let st = mk([0, 1, 2, 3], ['', '', '', '2H AS KD']);
+  eq(st.phase, 'return'); eq(st.tribute.gifts.length, 1);
+  eq(st.tribute.gifts[0].from, 3); eq(st.tribute.gifts[0].to, 0); eq(st.tribute.gifts[0].card.rank, 14, 'ace, not the wild heart 2');
+  let opts = G.returnOptions(st.hands[0], st.level, st.rules); assert(opts.every(c => c.rank <= 10 && c.rank < 16));
+  assert(!G.applyAction(st, 0, { type: 'return', card: st.hands[0].find(c => c.rank === 14).id }).ok, 'cannot return an ace');
+  assert(G.applyAction(st, 0, { type: 'return', card: opts[0].id }).ok);
+  eq(st.phase, 'play'); eq(st.turn, 3, 'tribute payer leads');
+  // a level card (non-heart) outranks an ace for tribute
+  st = mk([0, 1, 2, 3], ['', '', '', '2S AS']); eq(st.tribute.gifts[0].card.rank, 2);
+  // single anti-tribute: last place holds both big jokers, first place leads
+  st = mk([0, 1, 2, 3], ['', '', '', 'BJ BJ']);
+  eq(st.tribute.anti, true); eq(st.phase, 'play'); eq(st.turn, 0, 'first place leads after anti-tribute');
+  eq(st.hands.every(h => h.length === 27), true);
+  assert(/Anti-tribute/.test(st.log[st.log.length - 2].msg));
+  eq(G.viewFor(st, 1).fresh, true); eq(G.viewFor(st, 1).tribute.anti, true); eq(G.viewFor(st, 1).tribute.leader, 0);
+  // the last place's partner holding a big joker does not count in a single tribute
+  st = mk([0, 1, 2, 3], ['', 'BJ', '', 'BJ']); eq(st.tribute.anti, false); eq(st.tribute.gifts[0].card.rank, 17);
+  // double tribute (0 and 2 finish 1st and 2nd): bigger card to first place, its payer leads
+  st = mk([0, 2, 1, 3], ['', 'KS', '', 'SJ']);
+  eq(st.tribute.gifts.length, 2);
+  const g0 = st.tribute.gifts.find(g => g.to === 0), g2 = st.tribute.gifts.find(g => g.to === 2);
+  eq(g0.from, 3); eq(g0.card.rank, 16); eq(g2.from, 1); eq(g2.card.rank, 13);
+  G.applyAction(st, 2, { type: 'return', card: G.returnOptions(st.hands[2], 2, st.rules)[0].id });
+  eq(st.phase, 'return', 'waits for both returns');
+  G.applyAction(st, 0, { type: 'return', card: G.returnOptions(st.hands[0], 2, st.rules)[0].id });
+  eq(st.turn, 3, 'bigger tribute payer leads');
+  // double tribute tie: the payer sitting after first place pays first place and leads
+  st = mk([2, 0, 3, 1], ['', 'AS', '', 'AD']);
+  eq(st.tribute.gifts.find(g => g.to === 2).from, 3); eq(st.tribute.leader, 3);
+  // double anti-tribute: one big joker each, or both in one hand
+  st = mk([0, 2, 1, 3], ['', 'BJ', '', 'BJ']); eq(st.tribute.anti, true); eq(st.turn, 0);
+  st = mk([0, 2, 1, 3], ['', 'BJ BJ', '', '']); eq(st.tribute.anti, true); eq(st.turn, 0);
+  // the winners holding a big joker does not stop a double tribute
+  st = mk([0, 2, 1, 3], ['BJ', 'BJ', '', '']); eq(st.tribute.anti, false);
+  // no card of 10 or lower: return the lowest card
+  const big = H('JS JD QS KS AS SJ');
+  eq(G.returnOptions(big, 2, G.DEFAULT_RULES).map(c => c.rank).join(), '11,11');
+}
+console.log('tribute tests passed');
