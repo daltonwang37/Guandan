@@ -21,6 +21,9 @@ const IDLE_MS = 6 * 3600e3;
 function newRoomData(code) {
   return { code, host: null, players: {}, seats: [0, 1, 2, 3].map(() => ({ type: 'open' })), game: null, deadlines: [], touched: Date.now() };
 }
+// Thinking time per computer move in online rooms. Cloudflare's free plan allows only a
+// little CPU time per event, so the search levels stop early and lean on the Hard choice.
+const SERVER_THINK_MS = 8;
 function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || k.charAt(0).toUpperCase() + k.slice(1); }
 function cleanName(n) { return String(n || 'Player').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Player'; }
 
@@ -97,7 +100,8 @@ class Room {
       if (due.kind === 'bot' || g.phase === 'return') {
         // a computer character plays at its own strength; a player who dropped off is covered at Normal
         const gs = g.seats[due.seat], skill = gs.type === 'bot' ? C.skillFor(gs.char, due.skill) : (due.skill || 'normal');
-        const a = B.decide(g, due.seat, skill);
+        // Bots think on the server here, so the search levels get a short time budget (see SERVER_THINK_MS).
+        const a = B.decide(g, due.seat, skill, undefined, B.SEARCH[skill] ? { budgetMs: SERVER_THINK_MS, minWorlds: 0 } : undefined);
         if (!a || !this.apply(due.seat, a).ok) this.apply(due.seat, { type: 'pass' });
       } else if (!this.apply(due.seat, { type: 'pass' }).ok) {
         // turn timer ran out while leading: play the lowest card

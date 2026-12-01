@@ -954,15 +954,19 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 </script>
 <script>
 /*
- * Computer players for Guandan, in three skill levels.
- *  easy   - plays the cheapest legal move, ignores its partner, bombs at random.
- *  normal - keeps bombs and wild cards for when they matter, lets its partner win.
- *  hard   - also plans the rest of its hand, watches opponents close to going out,
- *           and feeds its partner when the partner is close to going out.
- *  expert - finds the best way to split its whole hand into plays, remembers every
- *           card played so it knows which plays nobody can beat, stays out of its
- *           partner's way, feeds a partner close to going out, and keeps bombs and
- *           unbeatable plays to stop an opponent close to going out.
+ * Computer players for Guandan, in six skill levels (weakest first in SKILLS).
+ *  easy        - keeps bombs and wild cards for when they matter, lets its partner win.
+ *  normal      - also plans the rest of its hand, watches opponents close to going out,
+ *                and feeds its partner when the partner is close to going out.
+ *  hard        - finds the best way to split its whole hand into plays, remembers every
+ *                card played so it knows which plays nobody can beat, stays out of its
+ *                partner's way, and keeps bombs and unbeatable plays to stop an opponent.
+ *  expert      - plays like Hard, then checks its choice: it deals the unseen cards out
+ *                at random many times and plays each likely move to the end of the hand.
+ *                It changes its mind only when another move clearly does better.
+ *  master      - the same search with more deals.
+ *  grandmaster - the same search with many more deals and more moves considered.
+ * The search never looks at another player's cards, only at which cards are still unseen.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine'));
@@ -970,7 +974,27 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 })(typeof self !== 'undefined' ? self : this, function (G) {
   'use strict';
 
-  var SKILLS = ['easy', 'normal', 'hard', 'expert'];
+  var SKILLS = ['easy', 'normal', 'hard', 'expert', 'master', 'grandmaster'];
+  // Labels and one-line blurbs for menus (optional for the UI).
+  var SKILL_LABELS = { easy: 'Easy', normal: 'Normal', hard: 'Hard', expert: 'Expert', master: 'Master', grandmaster: 'Grandmaster' };
+  var SKILL_INFO = {
+    easy: { rank: 0, think: 'Plays sensibly, saves bombs, lets its partner win.' },
+    normal: { rank: 1, think: 'Plans its hand and watches players close to going out.' },
+    hard: { rank: 2, think: 'Counts every card and plays as a team.' },
+    expert: { rank: 3, think: 'Counts cards and tests its moves against likely hands.' },
+    master: { rank: 4, think: 'Searches deeper into the likely hands.' },
+    grandmaster: { rank: 5, think: 'The strongest: searches the most hands and moves.' }
+  };
+  // Search settings. worlds: most deals per move; minWorlds: deals before the time
+  // budget may stop it; budgetMs: thinking time per move; width: moves compared;
+  // z: how sure it must be before overruling the Hard choice.
+  var SEARCH = {
+    expert: { worlds: 16, minWorlds: 6, budgetMs: 120, width: 5, prior: 0.05, z: 1.5 },
+    master: { worlds: 48, minWorlds: 12, budgetMs: 300, width: 6, prior: 0.05, z: 1.5 },
+    grandmaster: { worlds: 140, minWorlds: 24, budgetMs: 700, width: 8, prior: 0.05, z: 1.5 }
+  };
+  // Older internal styles each public level is built on.
+  var STYLE = { easy: 'normal', normal: 'hard', hard: 'expert' };
 
   function natCounts(hand, level) {
     var counts = {};
@@ -1039,9 +1063,15 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return opts[0];
   }
 
-  function decide(state, seat, skill, random) {
+  function decide(state, seat, skill, random, opts) {
     random = random || Math.random;
-    skill = SKILLS.indexOf(skill) >= 0 ? skill : 'normal';
+    // 'old-easy' .. 'old-expert' reach the earlier styles directly (for testing).
+    if (/^old-/.test(skill)) skill = skill.slice(4);
+    else {
+      if (SKILLS.indexOf(skill) < 0) skill = 'easy';
+      if (SEARCH[skill]) return decideSearch(state, seat, random, Object.assign({}, SEARCH[skill], opts || {}));
+      skill = STYLE[skill];
+    }
     if (skill === 'expert') return decideExpert(state, seat, random);
     var level = state.level;
     var hand = state.hands[seat];
@@ -1385,6 +1415,348 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return { type: 'pass' };
   }
 
+
+  // ---------- master / grandmaster: search over the hidden hands ----------
+  // At each real choice, deal the unseen cards out at random many times (keeping
+  // what the table knows: card counts, tribute cards, who holds the big jokers in
+  // an anti-tribute), play each candidate move out to the end of the hand in every
+  // deal with a fast built-in player, and pick the move that wins most. It never
+  // looks at the other players' actual cards, only at which cards are still unseen.
+
+  // Count world: a hand is counts by natural rank (2..14, 16, 17) plus wild cards.
+  var BT = { jokerbomb: 9, sf: 3 };
+  function tierOf(t, n) { return t === 'bomb' ? (n === 4 ? 1 : n === 5 ? 2 : n - 2) : (BT[t] || 0); }
+  function cBeats(a, b) {
+    if (!b) return true;
+    if (a.tier || b.tier) return a.tier > 0 && a.tier * 100 + a.r > b.tier * 100 + b.r;
+    return a.t === b.t && a.n === b.n && a.r > b.r;
+  }
+  function P(x) { return x === 1 ? 14 : x; }
+  function mk(t, r, n, take, wu) { return { t: t, r: r, n: n, tier: tierOf(t, n), take: take, wu: wu }; }
+
+  // All plays from a count hand (no straight flushes; suits are not tracked).
+  // With `cur`, only plays that could beat it (same type and size, or bombs).
+  function cCands(h, w, L, cur) {
+    var out = [], r, k, ct = cur && !cur.tier ? cur.t : null, onlyBombs = cur && cur.tier;
+    var gS = !cur || ct === 'single', gP = !cur || ct === 'pair', gT = !cur || ct === 'triple';
+    var minR = cur && !cur.tier ? cur.r : 0;
+    function vv(x) { return x === L ? 15 : x; }
+    for (r = 2; r <= 14; r++) {
+      k = h[r];
+      if (!k) continue;
+      var v = vv(r);
+      if (v > minR) {
+        if (gS) out.push(mk('single', v, 1, [r, 1], 0));
+        if (gP) { if (k >= 2) out.push(mk('pair', v, 2, [r, 2], 0)); else if (w) out.push(mk('pair', v, 2, [r, 1], 1)); }
+        if (gT) { if (k >= 3) out.push(mk('triple', v, 3, [r, 3], 0)); else if (k + w >= 3) out.push(mk('triple', v, 3, [r, k], 3 - k)); }
+      }
+      if (k >= 4) out.push(mk('bomb', v, k, [r, k], 0));
+      if (w && k >= 2 && k + w >= 4) out.push(mk('bomb', v, k + w, [r, k], w));
+    }
+    if (h[16] === 2 && h[17] === 2) out.push(mk('jokerbomb', 100, 4, [16, 2, 17, 2], 0));
+    if (onlyBombs) return out;
+    if (w && 15 > minR) { if (gS) out.push(mk('single', 15, 1, [], 1)); if (gP && w === 2 && !h[L]) out.push(mk('pair', 15, 2, [], 2)); }
+    if (gS && h[16] && 16 > minR) out.push(mk('single', 16, 1, [16, 1], 0));
+    if (gS && h[17]) out.push(mk('single', 17, 1, [17, 1], 0));
+    if (gP && h[16] === 2 && 16 > minR) out.push(mk('pair', 16, 2, [16, 2], 0));
+    if (gP && h[17] === 2) out.push(mk('pair', 17, 2, [17, 2], 0));
+    // full houses: each triple with the cheapest pair
+    for (r = 2; r <= 14 && (!cur || ct === 'fullhouse'); r++) {
+      if (r !== L && r <= minR || r === L && 15 <= minR) continue;
+      k = h[r];
+      if (!k || k >= 4 || k + w < 3) continue;
+      var tw = 3 - Math.min(k, 3), y = 0, yw = 0, best = 99;
+      for (var q = 2; q <= 14; q++) {
+        if (q === r || !h[q] || h[q] >= 4) continue;
+        var need = h[q] >= 2 ? 0 : 1;
+        if (need + tw > w) continue;
+        var cost = vv(q) + need * 20;
+        if (cost < best) { best = cost; y = q; yw = need; }
+      }
+      if (y) out.push(mk('fullhouse', vv(r), 5, [r, 3 - tw, y, 2 - yw], tw + yw));
+      else if (h[16] === 2 && tw === 0) out.push(mk('fullhouse', vv(r), 5, [r, 3, 16, 2], 0));
+    }
+    if (!cur || ct === 'straight') runs(5, 1, 10, 'straight');
+    if (!cur || ct === 'tube') runs(3, 2, 12, 'tube');
+    if (!cur || ct === 'plate') runs(2, 3, 13, 'plate');
+    return out;
+    function runs(len, mult, maxS, t) {
+      for (var s = Math.max(1, minR - len + 2); s <= maxS; s++) {
+        var gaps = 0, take = [];
+        for (var i = 0; i < len; i++) {
+          var p = P(s + i), have = Math.min(h[p], mult);
+          if (h[p] >= 4) { gaps = 99; break; } // never break a bomb for a run in the fast player
+          gaps += mult - have;
+          if (have) take.push(p, have);
+        }
+        if (gaps <= w && gaps < len * mult) out.push(mk(t, s + len - 1, len * mult, take, gaps));
+      }
+    }
+  }
+  function cApply(h, wArr, s, c, sign) {
+    for (var i = 0; i < c.take.length; i += 2) h[c.take[i]] -= sign * c.take[i + 1];
+    wArr[s] -= sign * c.wu;
+  }
+  // rough number of plays left (count version of estTurns)
+  function cTurns(h, w, L) {
+    var s = 0, p = 0, t = 0, b = 0, run = 0, st = 0;
+    for (var r = 2; r <= 14; r++) {
+      var n = h[r];
+      if (n >= 4) b++; else if (n === 3) t++; else if (n === 2) p++; else if (n === 1) s++;
+    }
+    for (var x = 1; x <= 14; x++) { var hx = h[P(x)]; run = hx && hx < 4 ? run + 1 : 0; if (run === 5) { st++; run = 0; } }
+    if (h[16] === 2 && h[17] === 2) b++;
+    else { if (h[16]) (h[16] === 2 ? p++ : s++); if (h[17]) (h[17] === 2 ? p++ : s++); }
+    var turns = s + p + t - Math.min(t, p) + b * 0.3 - Math.min(st * 2, s) * 0.8;
+    return Math.max(0, turns - w * 0.7);
+  }
+  function cBreak(h, c) {
+    if (c.tier) return 0;
+    var pen = 0;
+    for (var i = 0; i < c.take.length; i += 2) {
+      var r = c.take[i], k = h[r];
+      if (k >= 4) pen += 14;
+      else if (c.t === 'single' && k >= 2) pen += 3 * (k - 1);
+      else if (c.t === 'pair' && k === 3) pen += 2;
+    }
+    return pen;
+  }
+
+  // The fast player used inside the search (about the strength of Normal).
+  function cPolicy(W, s) {
+    var h = W.h[s], w = W.w[s], L = W.L, n = W.n;
+    var cur = W.last && W.last.seat !== s ? W.last : null;
+    var all = cCands(h, w, L, cur ? cur.c : null), i, c;
+    var legal = cur ? all.filter(function (x) { return cBeats(x, cur.c); }) : all;
+    for (i = 0; i < legal.length; i++) if (legal[i].n === n[s]) return legal[i];
+    if (!legal.length) return null;
+    var pt = (s + 2) % 4, o1 = (s + 1) % 4, o3 = (s + 3) % 4;
+    var minOpp = Math.min(n[o1] || 99, n[o3] || 99);
+    function cost(x) {
+      cApply(h, W.w, s, x, 1);
+      var t = cTurns(h, W.w[s], L);
+      cApply(h, W.w, s, x, -1);
+      var base = t * 6 + x.r * 0.8 + x.wu * 5 + cBreak(h, x);
+      if (x.tier) base += 40 + x.tier * 2;
+      return base;
+    }
+    var best = null, bs = Infinity;
+    if (!cur) {
+      for (i = 0; i < legal.length; i++) {
+        c = legal[i];
+        if (c.tier && legal.length > 1) continue;
+        var sc = cost(c) - c.n * 0.6;
+        if (minOpp <= 2 && c.t === 'single') sc += 12 - c.r * 0.5;
+        if (minOpp <= 2 && c.n > minOpp) sc -= 6;
+        if (n[pt] > 0 && n[pt] <= 2 && c.n === n[pt]) sc -= 8 - c.r * 0.3;
+        if (sc < bs) { bs = sc; best = c; }
+      }
+      return best || legal[0];
+    }
+    if (cur.seat === pt) return null;
+    var curCount = n[cur.seat], urgent = curCount <= 6 || minOpp <= 3, bomb = null, bomS = Infinity;
+    for (i = 0; i < legal.length; i++) {
+      c = legal[i];
+      if (c.tier) { var st = c.tier * 100 + c.r; if (st < bomS) { bomS = st; bomb = c; } continue; }
+      var cs = cost(c);
+      if (cs < bs) { bs = cs; best = c; }
+    }
+    if (best) {
+      var pricey = best.wu > 0 || cBreak(h, best) >= 14 || best.r >= 15;
+      if (!pricey || urgent || n[s] <= 8) return best;
+      if (best.r < 15 && W.rnd() < 0.5) return best;
+    }
+    if (bomb) {
+      cApply(h, W.w, s, bomb, 1);
+      var left = n[s] - bomb.n, et = cTurns(h, W.w[s], L);
+      cApply(h, W.w, s, bomb, -1);
+      if (urgent || left <= 6 || (cur.c.r >= 14 && n[s] <= 12) || et <= 2) return bomb;
+    }
+    return null;
+  }
+
+  function cNextActive(W, s) { for (var i = 1; i <= 4; i++) { var x = (s + i) % 4; if (W.n[x] > 0) return x; } return -1; }
+  // Apply a move (combo, or null to pass). Returns true when the hand is over.
+  function cStep(W, s, c) {
+    if (!c) {
+      W.passes++;
+      var others = 0;
+      for (var q = 0; q < 4; q++) if (q !== W.last.seat && W.n[q] > 0) others++;
+      if (W.passes >= others) {
+        var win = W.last.seat;
+        W.turn = W.n[win] > 0 ? win : W.n[(win + 2) % 4] > 0 ? (win + 2) % 4 : cNextActive(W, win);
+        W.last = null; W.passes = 0;
+      } else W.turn = cNextActive(W, s);
+      return false;
+    }
+    cApply(W.h[s], W.w, s, c, 1);
+    W.n[s] -= c.n;
+    W.last = { seat: s, c: c }; W.passes = 0;
+    if (W.n[s] === 0) {
+      W.fin.push(s);
+      if (W.fin.indexOf((s + 2) % 4) >= 0 || W.fin.length === 3) return true;
+    }
+    W.turn = cNextActive(W, s);
+    return W.turn < 0;
+  }
+  // Value of a finished hand for seat's team: +levels gained, or minus the levels the others gain.
+  function cScore(W, seat) {
+    var order = W.fin.slice(), rest = [0, 1, 2, 3].filter(function (x) { return order.indexOf(x) < 0; });
+    rest.sort(function (a, b) { return W.n[a] - W.n[b]; });
+    order = order.concat(rest);
+    var first = order[0], pp = order.indexOf((first + 2) % 4);
+    var up = pp === 1 ? 3 : pp === 2 ? 2 : 1;
+    return (first % 2 === seat % 2 ? 1 : -1) * up;
+  }
+  function cRollout(W, seat) {
+    for (var steps = 0; steps < 400; steps++) {
+      var s = W.turn, c = cPolicy(W, s);
+      if (!c && (!W.last || W.last.seat === s)) c = cCands(W.h[s], W.w[s], W.L)[0]; // must lead
+      if (cStep(W, s, c)) break;
+    }
+    return cScore(W, seat);
+  }
+
+  function cardsToCounts(cards, level) {
+    var h = new Int8Array(18), w = 0;
+    for (var i = 0; i < cards.length; i++) { var c = cards[i]; if (G.isWild(c, level)) w++; else h[c.rank]++; }
+    return { h: h, w: w };
+  }
+  function toC(cand, level) {
+    var cc = cardsToCounts(cand.cards, level), take = [];
+    for (var r = 2; r <= 17; r++) if (cc.h[r]) take.push(r, cc.h[r]);
+    var co = cand.combo;
+    return { t: co.type, r: co.rank, n: co.size, tier: tierOf(co.type, co.size), take: take, wu: cc.w };
+  }
+
+  // Deal the unseen cards to the other seats, keeping what the table knows.
+  function sampleWorld(state, seat, random, peek) {
+    var level = state.level, pool = otherCards(state, seat), inPool = {}, fixed = [[], [], [], []], i;
+    pool.forEach(function (c) { inPool[c.id] = c; });
+    function pin(c, s) { if (c && inPool[c.id] && s !== seat && state.hands[s].length > fixed[s].length) { fixed[s].push(c); delete inPool[c.id]; } }
+    var tr = state.tribute;
+    if (tr && tr.gifts) tr.gifts.forEach(function (g) {
+      pin(g.card, g.to);                            // everyone sees the tribute card
+      if (g.to === seat || g.from === seat) pin(g.returned, g.from === seat ? -1 : g.from);
+    });
+    if (tr && tr.anti && tr.jokerHolders) {
+      var bjs = pool.filter(function (c) { return c.rank === G.BJ && inPool[c.id]; });
+      tr.jokerHolders.forEach(function (s) { if (s !== seat && bjs.length) pin(bjs.shift(), s); });
+    }
+    var rest = [];
+    Object.keys(inPool).forEach(function (k) { rest.push(inPool[k]); });
+    for (i = rest.length - 1; i > 0; i--) { var j = Math.floor(random() * (i + 1)), t = rest[i]; rest[i] = rest[j]; rest[j] = t; }
+    var W = { L: level, h: [], w: [0, 0, 0, 0], n: [0, 0, 0, 0], fin: state.finished.slice(), rnd: random, turn: 0, last: null, passes: 0 };
+    var at = 0;
+    for (var s = 0; s < 4; s++) {
+      var cards = s === seat || peek ? state.hands[s] : fixed[s].concat(rest.slice(at, at += state.hands[s].length - fixed[s].length));
+      var cc = cardsToCounts(cards, level);
+      W.h[s] = cc.h; W.w[s] = cc.w; W.n[s] = cards.length;
+    }
+    var tl = state.trick && state.trick.last;
+    if (tl) { W.last = { seat: tl.seat, c: toC({ cards: tl.cards, combo: tl.combo }, level) }; W.passes = state.trick.passes; }
+    W.turn = seat;
+    return W;
+  }
+
+  // Slow but strong: play the hand out with the real engine and Expert players.
+  function realWorld(state, seat, W) {
+    // rebuild card hands from the sampled counts: give each seat real cards matching its counts
+    var level = state.level, byKey = {}, hands = [[], [], [], []];
+    otherCards(state, seat).concat(state.hands[seat]).forEach(function (c) {
+      var k = G.isWild(c, level) ? 'w' : c.rank;
+      (byKey[k] = byKey[k] || []).push(c);
+    });
+    for (var s = 0; s < 4; s++) {
+      if (s === seat) { hands[s] = state.hands[s].slice(); continue; }
+      for (var r = 2; r <= 17; r++) for (var i = 0; i < W.h[s][r]; i++) hands[s].push(pick(r));
+      for (var j = 0; j < W.w[s]; j++) hands[s].push(pick('w'));
+    }
+    function pick(k) {
+      var arr = byKey[k];
+      for (var q = 0; q < arr.length; q++) if (state.hands[seat].indexOf(arr[q]) < 0) return arr.splice(q, 1)[0];
+      return arr.pop();
+    }
+    return {
+      seed: 1, rngState: 1, seats: state.seats, rules: state.rules, levels: state.levels.slice(), aFailures: state.aFailures.slice(),
+      levelTeam: state.levelTeam, level: level, handNo: state.handNo, phase: 'play', hands: hands, turn: state.turn,
+      trick: state.trick ? { leader: state.trick.leader, last: state.trick.last, passes: state.trick.passes } : null,
+      lastAct: state.lastAct.slice(), finished: state.finished.slice(), tribute: state.tribute, result: null, prev: null, winner: null, log: [], eventId: 0
+    };
+  }
+  function realRollout(st, seat, random) {
+    for (var steps = 0; steps < 400 && st.phase === 'play'; steps++) {
+      var s = st.turn, a = decideExpert(st, s, random);
+      if (!G.applyAction(st, s, a).ok) G.applyAction(st, s, { type: 'pass' });
+    }
+    var order = st.result ? st.result.order : [0, 1, 2, 3];
+    var first = order[0], pp = order.indexOf((first + 2) % 4), up = pp === 1 ? 3 : pp === 2 ? 2 : 1;
+    return (first % 2 === seat % 2 ? 1 : -1) * up;
+  }
+  function cloneW(W) {
+    return { L: W.L, h: W.h.map(function (a) { return a.slice(); }), w: W.w.slice(), n: W.n.slice(), fin: W.fin.slice(), rnd: W.rnd, turn: W.turn, last: W.last, passes: W.passes };
+  }
+
+  var now = typeof performance !== 'undefined' && performance.now ? function () { return performance.now(); } : function () { return Date.now(); };
+
+  function decideSearch(state, seat, random, cfg) {
+    var base = decideExpert(state, seat, random);
+    if (!base || base.type === 'return' || state.phase !== 'play') return base;
+    var level = state.level, hand = state.hands[seat];
+    var cur = state.trick && state.trick.last && state.trick.last.seat !== seat ? state.trick.last : null;
+    var legal = G.candidates(hand, level).filter(function (c) { return G.beats(c.combo, cur ? cur.combo : null); });
+    if (legal.some(function (c) { return c.cards.length === hand.length; })) return base;
+    // candidate moves: the Expert choice, passing, the plays that keep the hand in best shape, and the smallest bomb
+    var seen = {}, opts = [];
+    function sig(c) { var x = toC(c, level); return x.t + x.r + ':' + x.take.join('.') + 'w' + x.wu; }
+    function add(c, isPass) {
+      var k = isPass ? 'pass' : sig(c);
+      if (seen[k]) return; seen[k] = 1;
+      opts.push({ c: c, pass: !!isPass, cc: isPass ? null : toC(c, level), sum: 0, vals: [] });
+    }
+    var baseIds = base.type === 'play' ? base.cards.slice().sort().join(',') : null;
+    var baseCand = baseIds && legal.find(function (c) { return c.cards.map(function (x) { return x.id; }).sort().join(',') === baseIds && c.combo.type === base.combo; });
+    if (base.type === 'pass') add(null, true); else if (baseCand) add(baseCand); else return base;
+    if (cur) add(null, true);
+    var scored = legal.filter(function (c) { return !G.isBomb(c.combo); }).map(function (c) {
+      return { c: c, s: planCost(remaining(hand, c), level) + c.combo.rank * 0.01 + c.wilds * 0.3 };
+    }).sort(function (a, b) { return a.s - b.s; });
+    for (var i = 0; i < scored.length && opts.length < cfg.width; i++) add(scored[i].c);
+    var bombs = legal.filter(function (c) { return G.isBomb(c.combo); }).sort(function (a, b) { return G.strength(a.combo) - G.strength(b.combo); });
+    if (bombs.length && cur) add(bombs[0]);
+    if (opts.length < 2) return base;
+
+    var t0 = now(), worlds = 0;
+    while (worlds < cfg.worlds && (worlds < cfg.minWorlds || now() - t0 < cfg.budgetMs)) {
+      var W0 = sampleWorld(state, seat, random, cfg.peek);
+      for (var k = 0; k < opts.length; k++) {
+        var W = cloneW(W0), o = opts[k];
+        if (cfg.real) {
+          var st = realWorld(state, seat, W0);
+          G.applyAction(st, seat, o.pass ? { type: 'pass' } : play(o.c));
+          var rv = st.phase === 'play' ? realRollout(st, seat, random) : (function () { var od = st.result.order, f = od[0], pp = od.indexOf((f + 2) % 4); return (f % 2 === seat % 2 ? 1 : -1) * (pp === 1 ? 3 : pp === 2 ? 2 : 1); })();
+          o.sum += rv; o.vals.push(rv);
+          continue;
+        }
+        var over = cStep(W, seat, o.pass ? null : o.cc);
+        var cv = over ? cScore(W, seat) : cRollout(W, seat);
+        o.sum += cv; o.vals.push(cv);
+      }
+      worlds++;
+    }
+    if (worlds < 3) return base;
+    // Leave the Hard choice only for a move that does clearly better in the same deals.
+    var best = opts[0], bestV = 0;
+    for (var m = 1; m < opts.length; m++) {
+      var d = 0, d2 = 0;
+      for (var q = 0; q < worlds; q++) { var x = opts[m].vals[q] - opts[0].vals[q]; d += x; d2 += x * x; }
+      var mean = d / worlds, sd = Math.sqrt(Math.max(0, d2 / worlds - mean * mean)), se = sd / Math.sqrt(worlds) + 0.02;
+      var score = mean - cfg.z * se - cfg.prior;
+      if (score > bestV) { bestV = score; best = opts[m]; }
+    }
+    return best.pass ? { type: 'pass' } : play(best.c);
+  }
+
   function play(c) { return { type: 'play', cards: c.cards.map(function (x) { return x.id; }), combo: c.combo.type }; }
 
   // Hints for a human: every legal play from cheapest to strongest.
@@ -1399,7 +1771,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return all;
   }
 
-  return { SKILLS: SKILLS, decide: decide, hints: hints, estTurns: estTurns, planCost: planCost };
+  return { _c: { cCands: cCands, cBeats: cBeats }, SEARCH: SEARCH, SKILLS: SKILLS, SKILL_LABELS: SKILL_LABELS, SKILL_INFO: SKILL_INFO, decide: decide, hints: hints, estTurns: estTurns, planCost: planCost };
 });
 
 </script>
@@ -2593,7 +2965,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   }
   function startLocal(seats, savedJson) {
     stopCtrl();
-    var state, timer = null;
+    var state, timer = null, thinkMs = 0;
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
     var hello = null;
     if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); state.banter = {}; hello = T.greet(state, state.banter); }
@@ -2608,12 +2980,14 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       onView(G.viewFor(state, 0));
       clearTimeout(timer);
       var bots = G.pendingSeats(state).filter(function (s) { return state.seats[s].type === 'bot'; });
+      // The stronger levels think for up to about half a second; that time comes out of the pause.
       if (bots.length) timer = setTimeout(function () {
-        var s = bots[0], a = B.decide(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill));
+        var t0 = Date.now(), s = bots[0], a = B.decide(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill));
+        thinkMs = Date.now() - t0;
         var r = apply(s, a);
         if (!r.ok) apply(s, { type: 'pass' });
         emit();
-      }, localDelay(state));
+      }, Math.max(250, localDelay(state) - thinkMs));
     }
     ctrl = {
       mode: 'local',

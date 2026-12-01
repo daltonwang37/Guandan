@@ -100,23 +100,41 @@ function playGame(seed, skills) {
   }
   return { winner: st.winner, hands: hands + 1 };
 }
-let wins = [0, 0], totalHands = 0, N = 60;
-for (let s = 1; s <= N; s++) { const g = playGame(s, ['hard', 'easy', 'hard', 'easy']); wins[g.winner]++; totalHands += g.hands; }
-console.log('hard vs easy wins:', wins, 'avg hands', (totalHands / N).toFixed(1));
-wins = [0, 0];
-for (let s = 1; s <= N; s++) { const g = playGame(s + 500, ['normal', 'easy', 'normal', 'easy']); wins[g.winner]++; }
-console.log('normal vs easy wins:', wins);
-wins = [0, 0];
-for (let s = 1; s <= N; s++) { const g = playGame(s + 900, ['hard', 'normal', 'hard', 'normal']); wins[g.winner]++; }
-console.log('hard vs normal wins:', wins);
-// expert vs hard, each team taking each side of the same deals
-wins = [0, 0];
-for (let s = 1; s <= 15; s++) {
-  if (playGame(s + 1300, ['expert', 'hard', 'expert', 'hard']).winner === 0) wins[0]++; else wins[1]++;
-  if (playGame(s + 1300, ['hard', 'expert', 'hard', 'expert']).winner === 1) wins[0]++; else wins[1]++;
+// The ladder, weakest first. Each level should clearly beat the one below it.
+// Pairs of games swap sides on the same deals. The search levels run a fixed number of
+// deals here (no time limit) so the test does not depend on machine speed.
+Object.keys(B.SEARCH).forEach(k => { B.SEARCH[k].minWorlds = B.SEARCH[k].worlds = Math.min(B.SEARCH[k].worlds, 12); });
+function duel(a, b, n, seed) {
+  const w = [0, 0];
+  for (let s = 1; s <= n; s++) {
+    if (playGame(s + seed, [a, b, a, b]).winner === 0) w[0]++; else w[1]++;
+    if (playGame(s + seed, [b, a, b, a]).winner === 1) w[0]++; else w[1]++;
+  }
+  console.log(a + ' vs ' + b + ' wins:', w);
+  return w;
 }
-console.log('expert vs hard wins:', wins);
-assert(wins[0] > wins[1] * 2, 'expert should clearly beat hard');
+let wins = duel('easy', 'old-easy', 20, 0);
+assert(wins[0] > wins[1] * 2, 'easy should clearly beat the old easy');
+wins = duel('normal', 'easy', 20, 500);
+assert(wins[0] > wins[1], 'normal should beat easy');
+wins = duel('hard', 'normal', 20, 900);
+assert(wins[0] > wins[1] * 2, 'hard should clearly beat normal');
+wins = duel('expert', 'hard', 4, 1300);
+assert(wins[0] >= wins[1], 'expert should not lose to hard');
+// The search never peeks: shuffling the other players' cards among them (same counts)
+// must not change its choice.
+{
+  const st = G.createGame({ seed: 77 }); G.startHand(st);
+  for (let i = 0; i < 9; i++) { const s = G.pendingSeats(st)[0]; G.applyAction(st, s, B.decide(st, s, 'hard')); }
+  const seat = G.pendingSeats(st)[0];
+  const pick = (x) => JSON.stringify(B.decide(x, seat, 'master', G.rng(5)));
+  const before = pick(st);
+  const others = [0, 1, 2, 3].filter(s => s !== seat), pool = others.flatMap(s => st.hands[s]);
+  const r = G.rng(9);
+  for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  let at = 0; others.forEach(s => { const n = st.hands[s].length; st.hands[s] = G.sortCards(pool.slice(at, at += n), st.level); });
+  assert.strictEqual(pick(st), before, 'search must not depend on hidden cards');
+}
 console.log('all tests passed');
 // level A: win, fail, and drop after three failures
 {

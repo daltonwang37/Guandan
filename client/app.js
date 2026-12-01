@@ -299,7 +299,7 @@
   }
   function startLocal(seats, savedJson) {
     stopCtrl();
-    var state, timer = null;
+    var state, timer = null, thinkMs = 0;
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
     var hello = null;
     if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); state.banter = {}; hello = T.greet(state, state.banter); }
@@ -314,12 +314,14 @@
       onView(G.viewFor(state, 0));
       clearTimeout(timer);
       var bots = G.pendingSeats(state).filter(function (s) { return state.seats[s].type === 'bot'; });
+      // The stronger levels think for up to about half a second; that time comes out of the pause.
       if (bots.length) timer = setTimeout(function () {
-        var s = bots[0], a = B.decide(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill));
+        var t0 = Date.now(), s = bots[0], a = B.decide(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill));
+        thinkMs = Date.now() - t0;
         var r = apply(s, a);
         if (!r.ok) apply(s, { type: 'pass' });
         emit();
-      }, localDelay(state));
+      }, Math.max(250, localDelay(state) - thinkMs));
     }
     ctrl = {
       mode: 'local',

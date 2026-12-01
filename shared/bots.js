@@ -789,7 +789,8 @@
       }
       worlds++;
     }
-    // Leave the Expert choice only for a move that does clearly better in the same deals.
+    if (worlds < 3) return base;
+    // Leave the Hard choice only for a move that does clearly better in the same deals.
     var best = opts[0], bestV = 0;
     for (var m = 1; m < opts.length; m++) {
       var d = 0, d2 = 0;
