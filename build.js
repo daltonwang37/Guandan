@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path');
 const r = (p) => fs.readFileSync(path.join(__dirname, p), 'utf8');
 let page = r('client/page.html');
 const put = (tag, body) => { page = page.split('/*' + tag + '*/').join(body.replace(/<\/script/g, '<\\/script')); };
-put('STYLE', r('client/style.css')); put('ENGINE', r('shared/engine.js')); put('BOTS', r('shared/bots.js')); put('BANTER', r('shared/banter.js')); put('AUDIO', r('client/audio.js')); put('APP', r('client/app.js'));
+put('STYLE', r('client/style.css')); put('ENGINE', r('shared/engine.js')); put('BOTS', r('shared/bots.js')); put('CHARACTERS', r('shared/characters.js')); put('FACES', r('client/faces.js')); put('BANTER', r('shared/banter.js')); put('AUDIO', r('client/audio.js')); put('APP', r('client/app.js'));
 fs.mkdirSync(path.join(__dirname, 'dist'), { recursive: true });
 fs.writeFileSync(path.join(__dirname, 'dist/guandan.html'), page);
 // The full page can be installed to the home screen and keeps working offline (client/sw.js).

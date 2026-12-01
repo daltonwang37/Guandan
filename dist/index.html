@@ -94,7 +94,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .sides .seat { flex-direction: column; align-items: flex-start; justify-content: center; gap: 6px; min-width: 0; }
 .sides .seat.right { align-items: flex-end; }
 .plate { display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 99px; background: rgba(0,0,0,0.3); max-width: 100%; border: 1.5px solid transparent; }
-.plate .nm { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9ch; }
+.plate .nm { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11ch; }
 .plate.t0 .nm { color: var(--us); } .plate.t1 .nm { color: var(--them); }
 .plate .cnt { font-size: 12px; font-variant-numeric: tabular-nums; background: rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px; }
 .plate .cnt.low { background: var(--danger); color: #2b0500; font-weight: 700; }
@@ -255,6 +255,40 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .plate .cnt.last { animation: warn 0.9s ease-in-out infinite; white-space: nowrap; }
 @keyframes warn { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,107,94,0.7); } 50% { box-shadow: 0 0 0 5px rgba(255,107,94,0); } }
 @media (prefers-reduced-motion: reduce) { .plate .cnt.last { animation: none; } }
+
+/* ---- computer characters ---- */
+.face { display: inline-flex; flex: none; border-radius: 50%; line-height: 0; }
+.face svg { display: block; border-radius: 50%; }
+.face.robot { line-height: 1; font-size: 18px; }
+.meter { display: inline-flex; gap: 2px; align-items: center; }
+.meter i { width: 7px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); }
+.meter i.on { background: var(--gold); }
+.meter i.on.hot { background: #ff8a4c; }
+.nmrow { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.nmrow b { white-space: nowrap; }
+.nmrow .title, .title { color: var(--ink-dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.cast { display: flex; flex-direction: column; gap: 8px; }
+.castrow, .charcard { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 1.5px solid transparent; border-radius: 12px;
+  background: rgba(0,0,0,0.25); color: var(--ink); padding: 8px 10px; font: inherit; }
+.castrow .tag { flex: none; }
+.castrow .nmrow { align-items: center; }
+.tag { white-space: nowrap; }
+.seatrow { flex-wrap: wrap; }
+.castrow .info, .charcard .info, .seatrow .who { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.castrow .chev { font-size: 24px; color: var(--ink-dim); padding: 0 4px; }
+.castrow:active, .charcard:active { border-color: var(--gold); }
+#shuffle-cast { align-self: flex-start; }
+.charlist { display: flex; flex-direction: column; gap: 8px; }
+.charcard .bio { font-size: 12.5px; color: var(--ink-dim); line-height: 1.3; white-space: normal; }
+.charcard.cur { border-color: var(--gold); background: rgba(233,185,73,0.1); }
+.charcard.taken { opacity: 0.45; }
+.plate .pf { margin: -3px 0 -3px -5px; box-shadow: 0 0 0 1.5px rgba(255,255,255,0.25); }
+.quote .face { vertical-align: middle; margin-right: 2px; }
+.castsum { font-size: 13px; color: var(--ink-dim); }
+.castsum b { color: var(--gold); }
+.seatrow .ctl { display: flex; gap: 8px; margin-left: auto; }
+.seatrow .who .nmrow { align-items: center; }
+.seatrow.bot .who { flex: 1 1 170px; }
 
 </style>
 <div id="app"></div>
@@ -856,7 +890,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   function viewFor(state, seat) {
     return {
       seat: seat,
-      seats: state.seats.map(function (s) { return { name: s.name, type: s.type, skill: s.skill, connected: s.connected !== false }; }),
+      seats: state.seats.map(function (s) { return { name: s.name, type: s.type, skill: s.skill, char: s.char || null, connected: s.connected !== false }; }),
       levels: state.levels.slice(),
       aFailures: state.aFailures.slice(),
       rules: state.rules,
@@ -895,6 +929,16 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return true;
   }
 
+  // Put a different computer character in a seat mid-game: bot = { char, name, skill }.
+  function setBot(state, seat, bot) {
+    var s = state.seats[seat];
+    if (!s || s.type !== 'bot' || !bot || !bot.char || s.char === bot.char) return false;
+    var old = seatName(state, seat);
+    s.char = bot.char; s.name = bot.name; s.skill = bot.skill;
+    log(state, bot.name + ' takes over from ' + old + '.');
+    return true;
+  }
+
   return {
     setupTribute: setupTribute, // exported for tests
     DEFAULT_RULES: DEFAULT_RULES, SJ: SJ, BJ: BJ, LEVEL_VALUE: LEVEL_VALUE, SUIT_SYMBOL: SUIT_SYMBOL,
@@ -903,7 +947,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     classify: classify, beats: beats, isBomb: isBomb, strength: strength, candidates: candidates,
     groupHand: groupHand, team: team, partner: partner, createGame: createGame, startHand: startHand,
     applyAction: applyAction, legalCombos: legalCombos, mustBeat: mustBeat, returnOptions: returnOptions,
-    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, highestTributeCard: highestTributeCard
+    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, highestTributeCard: highestTributeCard
   };
 });
 
@@ -1360,6 +1404,366 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 
 </script>
 <script>
+/*
+ * The computer players: a cast of characters, each with a name, a face, a personality
+ * and a fixed strength. Pure data and small helpers, so the same code runs in the page
+ * (solo games) and in the room server (online games).
+ *
+ * Strength: `power` runs from 0 (weakest) to 1 (strongest). It is spread over the skill
+ * levels in GuandanBots.SKILLS (weakest first). A character that sits between two levels
+ * plays most moves at the upper one and some at the lower one, so every character plays
+ * at a different strength even when there are fewer levels than characters, and new
+ * levels added to the bots are picked up without changes here.
+ *
+ * Faces are drawn by client/faces.js from the `face` description.
+ * Table talk: `lines` adds the character's own lines for each moment in shared/banter.js,
+ * and `chat` makes them talk more (above 1) or less (below 1) than average.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./bots'));
+  else root.GuandanCharacters = factory(root.GuandanBots);
+})(typeof self !== 'undefined' ? self : this, function (B) {
+  'use strict';
+
+  var CAST = [
+    {
+      id: 'penny', name: 'Penny', power: 0, title: 'Just learning',
+      bio: 'Cheerful, chatty, and still not sure what beats what.', chat: 1.3,
+      face: { bg: '#f7b6c8', skin: '#f6d2b8', hair: 'pigtails', hairColor: '#8a5a32', eyes: 'round', mouth: 'grin', extra: ['freckles', 'bow'], shirt: '#ff7aa2', bow: '#e8416f' },
+      lines: {
+        hello: ['Hi everyone! Is a pair two of the same? 😊', 'I\'ve watched a video about this, so…'],
+        bombMine: ['Wait, is this a bomb? It IS! 🎉', 'Oops! Sorry! …not sorry! 💣'],
+        bombedMe: ['Eek! 😱', 'That\'s allowed?!'],
+        beatOpp: ['Did I do it right? I did it right!', 'Yay, mine! 😄'],
+        forcedPass: ['Um… pass?', 'I have nothing! Is that normal?'],
+        partnerGood: ['Ooh, how did you do that, {partner}?', 'Go {partner}, go! 📣'],
+        lowCards: ['I only have a few left! Is that good?'],
+        outFirst: ['I WON?! Mom, I won! 🥇'],
+        lastPlace: ['I\'m learning! Learning is winning. 🌱', 'That was fun anyway!'],
+        payTribute: ['Do I really have to give my best card? 🥺'],
+        gameWon: ['Best day ever! 🏆'],
+        gameLost: ['GG! Can we play again? Please?']
+      }
+    },
+    {
+      id: 'marco', name: 'Marco', power: 1 / 7, title: 'All bombs, no plan',
+      bio: 'Loud and proud. Bombs early, bombs often, regrets later.', chat: 1.4,
+      face: { bg: '#ffb26b', skin: '#d9a27a', hair: 'spiky', hairColor: '#2b1d16', eyes: 'round', mouth: 'grin', extra: ['stubble'], shirt: '#2f6fd6', cap: '#d93d3d' },
+      lines: {
+        hello: ['Marco\'s here. Hide your jokers. 😎', 'Who\'s ready to lose? Not me!'],
+        bombMine: ['MARCO BOMB! 💥💥', 'Why save it? Boom!', 'I\'ve got more where that came from!'],
+        bombedMe: ['Hey, bombing is MY thing!', 'Whoa! Okay, respect.'],
+        beatOpp: ['Too slow, {opp}!', 'Marco takes it!', 'Easy money.'],
+        forcedPass: ['I\'m letting you have that one, {opp}.', 'Pass. Marco is warming up.'],
+        partnerGood: ['That\'s what I\'m talking about, {partner}!'],
+        lowCards: ['Marco\'s coming home! 🏁'],
+        outFirst: ['Marco is the champion! Say it with me!'],
+        oppOutFirst: ['{opp} got lucky. Marco would never.'],
+        lastPlace: ['I used all my bombs too early… again.', 'The cards were bad. Marco was great.'],
+        gameWon: ['Marco! Marco! Marco! 🏆'],
+        gameLost: ['Rematch. Right now. Marco demands it!']
+      }
+    },
+    {
+      id: 'mei', name: 'Auntie Mei', power: 2 / 7, title: 'Mahjong night regular',
+      bio: 'Brings snacks, remembers birthdays, forgets which cards are out.', chat: 1,
+      face: { bg: '#7fd3c4', skin: '#f2cfae', hair: 'bun', hairColor: '#1d1a1a', eyes: 'happy', mouth: 'smile', extra: ['earrings', 'blush'], shirt: '#c0397b', earring: '#f4f1e8' },
+      lines: {
+        hello: ['Did everyone eat? Okay, let\'s play. 🥟', 'Play nice, children. Or don\'t. 😉'],
+        bombMine: ['Auntie still has some tricks! 💣', 'Sorry dear, this is how we play at home.'],
+        bombedMe: ['Aiya! Is that how you treat your auntie?', 'So rude! …very good play though.'],
+        beatOpp: ['Mine, dear. Thank you.', 'Eat your vegetables, {opp}. You need them.'],
+        forcedPass: ['Pass. Auntie is thinking about dinner.', 'Too strong for me, sweetie.'],
+        partnerGood: ['Good job, {partner}! So clever. 🥰', '{partner}, you make me proud.'],
+        lowCards: ['Almost done! Then we eat. 🍜'],
+        outFirst: ['Auntie wins! Dumplings on me! 🥟'],
+        lastPlace: ['Aiya, I was busy talking.', 'Last again. Next time I bring better snacks.'],
+        payTribute: ['Here, take it. You look hungry.'],
+        getTribute: ['Thank you, dear. So polite!'],
+        gameWon: ['Everyone come over for soup! 🏆'],
+        gameLost: ['Good game, kids. Same time next week?']
+      }
+    },
+    {
+      id: 'dev', name: 'Dev', power: 3 / 7, title: 'Studies the odds',
+      bio: 'Reads strategy guides for fun. Very polite, a bit too careful.', chat: 0.8,
+      face: { bg: '#8fb8ff', skin: '#a8714d', hair: 'short', hairColor: '#1b1410', eyes: 'round', mouth: 'small', extra: ['glasses'], shirt: '#4a4f6b', glasses: '#222' },
+      lines: {
+        hello: ['Hello! I made flashcards for this. 📚', 'Statistically, someone here will win.'],
+        bombMine: ['Bomb. I did the math on that one. 🧮', 'The numbers said now.'],
+        bombedMe: ['Huh. I gave that a 12% chance.', 'Noted. Adjusting my model. 📈'],
+        beatOpp: ['As predicted.', 'That was the optimal play, {opp}.'],
+        forcedPass: ['Pass. Saving resources.', 'Passing is also a strategy.'],
+        partnerGood: ['Textbook play, {partner}. 👍'],
+        lowCards: ['Few cards left. The odds look good.'],
+        outFirst: ['Out first. The plan worked! 🧠'],
+        oppOutFirst: ['Well played, {opp}. Writing that down.'],
+        lastPlace: ['Hmm. I need to read chapter 4 again.'],
+        gameWon: ['A win. I\'ll update my spreadsheet. 🏆'],
+        gameLost: ['Good game. I learned a lot.']
+      }
+    },
+    {
+      id: 'rosa', name: 'Rosa', power: 4 / 7, title: 'Park bench shark',
+      bio: 'Plays in the park every afternoon. Quick hands, quicker comebacks.', chat: 1.1,
+      face: { bg: '#c39bf0', skin: '#c98e66', hair: 'curly', hairColor: '#3a1f17', eyes: 'sharp', mouth: 'smirk', extra: ['hoops', 'lipstick'], shirt: '#1f9e89', earring: '#f2c14e' },
+      lines: {
+        hello: ['Let\'s keep it quick. I have a game at four.', 'Fresh faces! Lovely. 😏'],
+        bombMine: ['Surprise, {opp}. 💣', 'You walked right into that.'],
+        bombedMe: ['Cute. Very cute.', 'Okay {opp}, now it\'s personal.'],
+        beatOpp: ['Thank you, next. 💅', 'Try harder, {opp}.', 'Mine.'],
+        forcedPass: ['I\'ll let you have that one.', 'Pass. Enjoy it.'],
+        partnerGood: ['Now you\'re playing, {partner}!'],
+        lowCards: ['Watch closely. 😏'],
+        outFirst: ['Out first. Like every afternoon. 💅'],
+        oppOutFirst: ['Not bad, {opp}. Not bad at all.'],
+        lastPlace: ['That never happened. You didn\'t see it.'],
+        gameWon: ['Same time tomorrow? Bring more friends. 🏆'],
+        gameLost: ['Fine. You\'re good. Don\'t let it go to your head.']
+      }
+    },
+    {
+      id: 'kai', name: 'Coach Kai', power: 5 / 7, title: 'Never stops coaching',
+      bio: 'Treats every hand like a championship. Loves teamwork.', chat: 1,
+      face: { bg: '#8fdc8f', skin: '#6e4630', hair: 'buzz', hairColor: '#120c09', eyes: 'round', mouth: 'grin', extra: ['headband', 'whistle'], shirt: '#ffb400', band: '#e23b3b' },
+      lines: {
+        hello: ['Huddle up, team! Let\'s play smart. 📣', 'Stretch those fingers. Big game today.'],
+        bombMine: ['That\'s how we close a play! 💥', 'Full power! 💪'],
+        bombedMe: ['Good hustle, {opp}. I\'ll be back.', 'Shake it off, shake it off.'],
+        beatOpp: ['Defense wins games!', 'Nice try, {opp}. Keep your head up.'],
+        forcedPass: ['Pass. Patience is a skill.', 'Hold the line.'],
+        partnerGood: ['Great teamwork, {partner}! 🙌', 'That\'s the play I drew up, {partner}!'],
+        lowCards: ['Final stretch! Push! 🏃'],
+        outFirst: ['First across the line! 🥇'],
+        handWon: ['Team effort! Everybody up a level! 📈'],
+        lastPlace: ['We learn more from losses. Next drill!'],
+        gameWon: ['Champions! Water break, everyone. 🏆'],
+        gameLost: ['Heads up, team. Good game, good game.']
+      }
+    },
+    {
+      id: 'grandma', name: 'Grandma Li', power: 6 / 7, title: 'Neighborhood legend',
+      bio: 'Sweet as a mooncake. Has not lost a game since 1987.', chat: 0.9,
+      face: { bg: '#ffd56b', skin: '#f3d3b9', hair: 'gray-curls', hairColor: '#d9d6d0', eyes: 'happy', mouth: 'smile', extra: ['round-glasses', 'wrinkles', 'blush'], shirt: '#8a3b8f', glasses: '#9b6a2f' },
+      lines: {
+        hello: ['Oh, how nice. Young people! 👵', 'I\'ll go easy on you. Maybe.'],
+        bombMine: ['Oh dear, was that a bomb? 😇', 'Grandma found something in her purse.'],
+        bombedMe: ['My, my. How bold.', 'Oh! Very good, sweetheart.'],
+        beatOpp: ['Sorry, sweetheart. 😇', 'Mine, dear. Have a cookie. 🍪'],
+        forcedPass: ['Go ahead, dear.', 'Pass. Grandma is patient.'],
+        partnerGood: ['Lovely, {partner}! Just like I taught you.'],
+        lowCards: ['Oh look, I\'m nearly finished. 😇'],
+        outFirst: ['First again? How funny. 👵'],
+        oppOutFirst: ['Well done, {opp}! I let you have that one.'],
+        lastPlace: ['Oh, I must have dozed off.'],
+        gameWon: ['That was fun, dears. Same time next week? 🏆'],
+        gameLost: ['Well! You\'ve been practicing. Good for you.']
+      }
+    },
+    {
+      id: 'zhang', name: 'Prof. Zhang', power: 1, title: 'Grandmaster',
+      bio: 'Remembers every card. Says very little. Rarely loses.', chat: 0.6,
+      face: { bg: '#5a6b8c', skin: '#e9c9a8', hair: 'bald', hairColor: '#cfcac3', eyes: 'sharp', mouth: 'calm', extra: ['beard', 'half-glasses', 'brows'], shirt: '#2a2f3a', glasses: '#c9a24a' },
+      lines: {
+        hello: ['Good evening. Let us begin.', 'Shall we?'],
+        bombMine: ['As expected.', 'You left me no choice, {opp}.'],
+        bombedMe: ['Interesting.', 'Hm. Well timed, {opp}.'],
+        beatOpp: ['Mine.', 'Patience, {opp}.', 'I have seen this before.'],
+        forcedPass: ['Pass.', 'Not yet.'],
+        partnerGood: ['Well played, {partner}.'],
+        lowCards: ['It is almost over.'],
+        outFirst: ['First. As planned.'],
+        oppOutFirst: ['Well played, {opp}. Truly.'],
+        lastPlace: ['A lesson. For me, this time.'],
+        gameWon: ['A good game. Thank you all. 🏆'],
+        gameLost: ['Excellent. You have earned it.']
+      }
+    }
+  ];
+
+  var BY_ID = {};
+  CAST.forEach(function (c, i) { c.rank = i; BY_ID[c.id] = c; });
+
+  function get(id) { return BY_ID[id] || null; }
+  // The strength a character plays at, as 1 to 10, for display.
+  function strength(c) { return Math.round(1 + c.power * 9); }
+
+  // The skill level to use for one move. `random` is optional (tests pass a fixed one).
+  function skillFor(id, fallback, random) {
+    var c = get(id), skills = B.SKILLS;
+    if (!c) return fallback || 'normal';
+    var x = c.power * (skills.length - 1), hi = Math.ceil(x), lo = Math.floor(x);
+    if (hi !== lo && (random || Math.random)() < hi - x) return skills[lo];
+    return skills[hi];
+  }
+  // The level a character mostly plays at, kept on the seat for code that only knows levels.
+  function mainSkill(id) { var c = get(id); return c ? B.SKILLS[Math.ceil(c.power * (B.SKILLS.length - 1))] : 'normal'; }
+
+  // A seat for a computer character, in the shape the engine and room expect.
+  function seat(id) { var c = get(id); return { type: 'bot', char: c.id, name: c.name, skill: mainSkill(c.id) }; }
+
+  // Pick `n` different characters, avoiding ids in `taken`.
+  function pick(n, taken, random) {
+    random = random || Math.random;
+    var pool = CAST.filter(function (c) { return !taken || taken.indexOf(c.id) < 0; }).map(function (c) { return c.id; }), out = [];
+    while (out.length < n && pool.length) out.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+    return out;
+  }
+
+  return { CAST: CAST, get: get, strength: strength, skillFor: skillFor, mainSkill: mainSkill, seat: seat, pick: pick };
+});
+
+</script>
+<script>
+/*
+ * Faces for the computer characters, drawn as small SVG pictures from the `face`
+ * description in shared/characters.js. Everything is plain shapes, so the faces stay
+ * sharp at any size and need no image files (the game also works offline).
+ *   GuandanFaces.svg(face, size) -> '<svg …>' markup
+ */
+(function (root) {
+  'use strict';
+
+  function shade(hex, amt) {
+    var n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+    function f(c) { return Math.max(0, Math.min(255, Math.round(amt < 0 ? c * (1 + amt) : c + (255 - c) * amt))); }
+    return '#' + ((1 << 24) + (f(r) << 16) + (f(g) << 8) + f(b)).toString(16).slice(1);
+  }
+  function has(f, x) { return (f.extra || []).indexOf(x) >= 0; }
+
+  // Hair drawn behind the head (long hair, sides of a bob) and in front of it (fringe, top).
+  function hairBack(f) {
+    var c = f.hairColor;
+    switch (f.hair) {
+      case 'pigtails':
+        return '<circle cx="22" cy="54" r="9" fill="' + c + '"/><circle cx="78" cy="54" r="9" fill="' + c + '"/>' +
+          '<path d="M25 56 Q23 26 50 23 Q77 26 75 56 Z" fill="' + c + '"/>';
+      case 'bun':
+        return '<circle cx="50" cy="18" r="10" fill="' + c + '"/>';
+      case 'curly':
+        var s = '';
+        [[26, 40, 11], [24, 56, 10], [26, 70, 9], [74, 40, 11], [76, 56, 10], [74, 70, 9], [32, 76, 7], [68, 76, 7]].forEach(function (p) {
+          s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="' + c + '"/>';
+        });
+        return s;
+      case 'gray-curls':
+        return '<circle cx="28" cy="46" r="9" fill="' + c + '"/><circle cx="72" cy="46" r="9" fill="' + c + '"/>';
+      default: return '';
+    }
+  }
+  function hairFront(f) {
+    var c = f.hairColor, d = shade(c, -0.25);
+    switch (f.hair) {
+      case 'pigtails':
+        return '<path d="M28 46 Q28 25 50 25 Q72 25 72 46 Q66 36 54 37 Q48 31 40 38 Q32 40 28 46 Z" fill="' + c + '"/>';
+      case 'spiky':
+        return '<path d="M27 47 L25 32 L32 34 L31 22 L40 28 L44 17 L50 26 L57 16 L60 27 L69 21 L68 33 L75 31 L73 47 Q66 35 50 35 Q34 35 27 47 Z" fill="' + c + '"/>';
+      case 'bun':
+        return '<path d="M27 50 Q25 24 50 24 Q75 24 73 50 Q70 36 58 33 Q50 38 42 33 Q30 36 27 50 Z" fill="' + c + '"/>' +
+          '<path d="M44 21 Q50 25 56 21" stroke="' + d + '" stroke-width="1.6" fill="none"/>';
+      case 'short':
+        return '<path d="M27 48 Q24 22 50 22 Q76 22 73 48 Q72 36 64 33 Q52 37 40 32 Q30 36 27 48 Z" fill="' + c + '"/>';
+      case 'curly':
+        var s = '';
+        [[34, 30, 9], [44, 25, 9], [56, 25, 9], [66, 30, 9], [29, 39, 7], [71, 39, 7], [50, 28, 8]].forEach(function (p) {
+          s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="' + c + '"/>';
+        });
+        return s;
+      case 'buzz':
+        return '<path d="M28 44 Q27 24 50 24 Q73 24 72 44 Q70 33 50 32 Q30 33 28 44 Z" fill="' + c + '" opacity="0.92"/>';
+      case 'gray-curls':
+        var g = '';
+        [[34, 30, 8], [43, 26, 8], [52, 25, 8], [61, 27, 8], [68, 33, 7], [31, 38, 6], [70, 40, 6]].forEach(function (p) {
+          g += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="' + f.hairColor + '"/>';
+        });
+        return g;
+      case 'bald':
+        return '<path d="M27 56 Q25 44 29 38 L31 54 Z M73 56 Q75 44 71 38 L69 54 Z" fill="' + c + '"/>' +
+          '<path d="M40 30 Q50 26 58 29" stroke="#fff" stroke-width="2.4" opacity="0.35" fill="none" stroke-linecap="round"/>';
+      default: return '';
+    }
+  }
+
+  function eyes(f) {
+    var ink = '#2a1d17', s = '';
+    if (f.eyes === 'happy') {
+      s = '<path d="M36 52 Q40 47 44 52" stroke="' + ink + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>' +
+        '<path d="M56 52 Q60 47 64 52" stroke="' + ink + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
+    } else if (f.eyes === 'sharp') {
+      s = '<ellipse cx="40" cy="51" rx="3.4" ry="2.6" fill="' + ink + '"/><ellipse cx="60" cy="51" rx="3.4" ry="2.6" fill="' + ink + '"/>' +
+        '<circle cx="41" cy="50.2" r="0.9" fill="#fff"/><circle cx="61" cy="50.2" r="0.9" fill="#fff"/>';
+    } else {
+      s = '<circle cx="40" cy="51" r="3.4" fill="' + ink + '"/><circle cx="60" cy="51" r="3.4" fill="' + ink + '"/>' +
+        '<circle cx="41.2" cy="49.8" r="1.1" fill="#fff"/><circle cx="61.2" cy="49.8" r="1.1" fill="#fff"/>';
+    }
+    var bw = has(f, 'brows') ? 2.8 : 1.8, bc = has(f, 'brows') ? f.hairColor === '#cfcac3' ? '#8f8a84' : f.hairColor : shade(f.hairColor, -0.1);
+    var tilt = f.eyes === 'sharp' ? ['M34 44 L46 46', 'M54 46 L66 44'] : ['M35 45 Q40 42.5 45 45', 'M55 45 Q60 42.5 65 45'];
+    s += '<path d="' + tilt[0] + '" stroke="' + bc + '" stroke-width="' + bw + '" fill="none" stroke-linecap="round"/>' +
+      '<path d="' + tilt[1] + '" stroke="' + bc + '" stroke-width="' + bw + '" fill="none" stroke-linecap="round"/>';
+    return s;
+  }
+  function mouth(f) {
+    var lip = has(f, 'lipstick') ? '#c2185b' : '#8c3b2e';
+    switch (f.mouth) {
+      case 'grin': return '<path d="M41 62 Q50 72 59 62 Z" fill="#7a2620"/><path d="M42.5 62.5 L57.5 62.5 L56 64.5 L44 64.5 Z" fill="#fff"/>';
+      case 'smirk': return '<path d="M42 63 Q51 68 59 61" stroke="' + lip + '" stroke-width="2.6" fill="none" stroke-linecap="round"/>';
+      case 'small': return '<path d="M45 63 Q50 66.5 55 63" stroke="' + lip + '" stroke-width="2.2" fill="none" stroke-linecap="round"/>';
+      case 'calm': return '<path d="M44 64 Q50 65.5 56 64" stroke="' + lip + '" stroke-width="2.2" fill="none" stroke-linecap="round"/>';
+      default: return '<path d="M42 62 Q50 69 58 62" stroke="' + lip + '" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
+    }
+  }
+
+  function extras(f, front) {
+    var s = '';
+    if (!front) return s;
+    if (has(f, 'blush')) s += '<ellipse cx="34" cy="58" rx="4" ry="2.4" fill="#ff7b8a" opacity="0.35"/><ellipse cx="66" cy="58" rx="4" ry="2.4" fill="#ff7b8a" opacity="0.35"/>';
+    if (has(f, 'freckles')) [[35, 57], [38, 59], [33, 60], [65, 57], [62, 59], [67, 60]].forEach(function (p) { s += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="0.9" fill="#b0704a"/>'; });
+    if (has(f, 'wrinkles')) s += '<path d="M31 50 l-3 -1 M31 53 l-3 1 M69 50 l3 -1 M69 53 l3 1 M43 39 Q50 37 57 39" stroke="' + shade(f.skin, -0.25) + '" stroke-width="1" fill="none" stroke-linecap="round"/>';
+    if (has(f, 'stubble')) s += '<path d="M33 62 Q36 76 50 77 Q64 76 67 62 Q62 70 50 71 Q38 70 33 62 Z" fill="' + f.hairColor + '" opacity="0.22"/>';
+    if (has(f, 'beard')) s += '<path d="M31 58 Q33 84 50 86 Q67 84 69 58 Q64 70 50 70 Q36 70 31 58 Z" fill="' + f.hairColor + '"/>' +
+      '<path d="M41 61 Q50 57 59 61 Q55 63 50 62 Q45 63 41 61 Z" fill="' + shade(f.hairColor, -0.08) + '"/>';
+    if (has(f, 'glasses')) s += '<g stroke="' + f.glasses + '" stroke-width="2" fill="rgba(255,255,255,0.18)"><rect x="32.5" y="45.5" width="15" height="11" rx="3"/><rect x="52.5" y="45.5" width="15" height="11" rx="3"/></g>' +
+      '<path d="M47.5 50 L52.5 50" stroke="' + f.glasses + '" stroke-width="2"/>';
+    if (has(f, 'round-glasses')) s += '<g stroke="' + f.glasses + '" stroke-width="1.8" fill="rgba(255,255,255,0.15)"><circle cx="40" cy="51" r="6.5"/><circle cx="60" cy="51" r="6.5"/></g>' +
+      '<path d="M46.5 50 Q50 48 53.5 50" stroke="' + f.glasses + '" stroke-width="1.8" fill="none"/>';
+    if (has(f, 'half-glasses')) s += '<g stroke="' + f.glasses + '" stroke-width="1.8" fill="none"><path d="M33 52 L47 52 Q46 58 40 58 Q34 58 33 52 Z"/><path d="M53 52 L67 52 Q66 58 60 58 Q54 58 53 52 Z"/></g>' +
+      '<path d="M47 52 Q50 50.5 53 52" stroke="' + f.glasses + '" stroke-width="1.8" fill="none"/>';
+    if (has(f, 'bow')) s += '<path d="M64 26 L74 20 L74 32 Z M64 26 L54 20 L54 32 Z" fill="' + f.bow + '"/><circle cx="64" cy="26" r="2.6" fill="' + shade(f.bow, -0.2) + '"/>';
+    if (has(f, 'cap')) s += '<path d="M26 40 Q26 18 50 18 Q74 18 74 40 Q62 33 50 33 Q38 33 26 40 Z" fill="' + f.cap + '"/>' +
+      '<path d="M26 40 Q50 31 74 40 L78 42 Q50 34 22 42 Z" fill="' + shade(f.cap, -0.25) + '"/><circle cx="50" cy="19" r="2" fill="' + shade(f.cap, -0.3) + '"/>';
+    if (has(f, 'headband')) s += '<path d="M27.5 40 Q50 30 72.5 40 L72 45 Q50 35 28 45 Z" fill="' + f.band + '"/>';
+    return s;
+  }
+  function earrings(f) {
+    if (has(f, 'hoops')) return '<circle cx="27" cy="62" r="3.4" stroke="' + f.earring + '" stroke-width="1.6" fill="none"/><circle cx="73" cy="62" r="3.4" stroke="' + f.earring + '" stroke-width="1.6" fill="none"/>';
+    if (has(f, 'earrings')) return '<circle cx="27" cy="60" r="2.2" fill="' + f.earring + '"/><circle cx="73" cy="60" r="2.2" fill="' + f.earring + '"/>';
+    return '';
+  }
+
+  var uid = 0;
+  function svg(f, size, label) {
+    var id = 'fc' + (++uid), skin = f.skin, sd = shade(skin, -0.12);
+    var body = '<path d="M14 104 Q16 80 50 78 Q84 80 86 104 Z" fill="' + f.shirt + '"/>' +
+      '<path d="M42 70 L42 80 Q50 85 58 80 L58 70 Z" fill="' + sd + '"/>' +
+      (has(f, 'whistle') ? '<path d="M40 79 Q50 92 60 79" stroke="#f4f4f4" stroke-width="1.4" fill="none"/><rect x="47" y="88" width="7" height="4" rx="1.5" fill="#c8ccd2"/>' : '');
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="' + size + '" height="' + size + '" role="img" aria-label="' + (label || 'face') + '">' +
+      '<defs><clipPath id="' + id + '"><circle cx="50" cy="50" r="50"/></clipPath></defs>' +
+      '<g clip-path="url(#' + id + ')"><rect width="100" height="100" fill="' + f.bg + '"/>' +
+      '<circle cx="50" cy="50" r="42" fill="' + shade(f.bg, 0.2) + '" opacity="0.5"/>' +
+      hairBack(f) + body +
+      '<ellipse cx="28" cy="54" rx="4" ry="5.5" fill="' + sd + '"/><ellipse cx="72" cy="54" rx="4" ry="5.5" fill="' + sd + '"/>' +
+      '<ellipse cx="50" cy="51" rx="22" ry="24" fill="' + skin + '"/>' +
+      earrings(f) + hairFront(f) + eyes(f) +
+      '<path d="M50 54 Q48 59 50.5 60" stroke="' + shade(skin, -0.28) + '" stroke-width="1.6" fill="none" stroke-linecap="round"/>' +
+      extras(f, true) + mouth(f) +
+      '</g></svg>';
+  }
+
+  root.GuandanFaces = { svg: svg };
+})(typeof self !== 'undefined' ? self : this);
+
+</script>
+<script>
 /* Guandan sounds: every effect and the background music are synthesised live with the
    Web Audio API, so there are no audio files to load or license.
    Phones only allow sound after a tap, so the audio context is created (or resumed)
@@ -1691,13 +2095,16 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
  * do not repeat themselves.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine'));
-  else root.GuandanBanter = factory(root.Guandan);
-})(typeof self !== 'undefined' ? self : this, function (G) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine'), require('./characters'));
+  else root.GuandanBanter = factory(root.Guandan, root.GuandanCharacters);
+})(typeof self !== 'undefined' ? self : this, function (G, C) {
   'use strict';
 
+  // Each character (shared/characters.js) also has lines of its own for these moments,
+  // which it uses most of the time, so every character sounds like itself.
   // {opp} is the name of the player being teased, {partner} the speaker's partner.
   var LINES = {
+    hello: ['Good luck, everyone!', 'Let\'s have a good game!', 'Shuffle up and deal!'],
     bombMine: [
       'Boom! 💥', '炸! Hope you weren\'t attached to that trick.', 'Special delivery: one bomb.',
       'Sorry, did that scare you?', 'I was saving that just for you, {opp}.', 'Kaboom! Your turn to think.',
@@ -1832,6 +2239,22 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return out;
   }
 
+  function voice(state, s) { var c = C && state.seats[s] && C.get(state.seats[s].char); return c || null; }
+  function linePool(state, speaker, kind, mem, random) {
+    var c = voice(state, speaker), own = c && c.lines && c.lines[kind];
+    var list = own && own.length && random() < 0.7 ? own : LINES[kind];
+    var pool = list.filter(function (t) { return mem.recent.indexOf(t) < 0; });
+    return pool.length ? pool : list;
+  }
+  function say(state, speaker, target, kind, mem, random) {
+    var pool = linePool(state, speaker, kind, mem, random);
+    var text = pool[Math.floor(random() * pool.length)];
+    mem.recent.push(text);
+    if (mem.recent.length > 12) mem.recent.shift();
+    mem.quiet = 0;
+    return { seat: speaker, text: fill(text, state, speaker, target) };
+  }
+
   function fill(text, state, speaker, target) {
     return text.replace(/\{opp\}/g, target != null ? name(state, target) : 'friend')
       .replace(/\{partner\}/g, name(state, G.partner(speaker)));
@@ -1847,19 +2270,24 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     for (var i = 0; i < list.length; i++) {
       var kind = list[i][0], speaker = list[i][1], target = list[i][2], c = CHANCE[kind];
       if (mem.quiet < (c[1] ? MIN_GAP : COOLDOWN)) continue;
-      if (random() >= c[0]) continue;
-      var pool = LINES[kind].filter(function (t) { return mem.recent.indexOf(t) < 0; });
-      if (!pool.length) pool = LINES[kind];
-      var text = pool[Math.floor(random() * pool.length)];
-      mem.recent.push(text);
-      if (mem.recent.length > 12) mem.recent.shift();
-      mem.quiet = 0;
-      return { seat: speaker, text: fill(text, state, speaker, target) };
+      var chat = (voice(state, speaker) || {}).chat || 1;
+      if (random() >= Math.min(0.95, c[0] * chat)) continue;
+      return say(state, speaker, target, kind, mem, random);
     }
     return null;
   }
 
-  return { LINES: LINES, snapshot: snapshot, react: react };
+  // A hello from one computer player when a game starts.
+  function greet(state, mem, random) {
+    random = random || Math.random;
+    mem = mem || {};
+    if (!Array.isArray(mem.recent)) mem.recent = [];
+    var bots = [0, 1, 2, 3].filter(function (s) { return isBot(state, s); });
+    if (!bots.length) return null;
+    return say(state, bots[Math.floor(random() * bots.length)], null, 'hello', mem, random);
+  }
+
+  return { LINES: LINES, snapshot: snapshot, react: react, greet: greet };
 });
 
 </script>
@@ -1870,6 +2298,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 (function () {
   'use strict';
   var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio, T = window.GuandanBanter;
+  var C = window.GuandanCharacters, F = window.GuandanFaces;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
   var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0, seenTribute = 0;
@@ -1978,6 +2407,40 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     app.appendChild(t);
     setTimeout(function () { t.remove(); }, 2600);
   }
+  // ---------- computer characters ----------
+  function faceEl(charId, size, cls) {
+    var c = C.get(charId), e = h('span', { class: 'face' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
+    if (c) e.innerHTML = F.svg(c.face, size, c.name); else { e.textContent = '🤖'; e.classList.add('robot'); }
+    return e;
+  }
+  // Strength as a row of 10 pips, with the number for screen readers.
+  function meterEl(c) {
+    var n = C.strength(c), pips = [];
+    for (var i = 1; i <= 10; i++) pips.push(h('i', { class: i <= n ? 'on' + (n >= 8 ? ' hot' : '') : '' }));
+    return h('span', { class: 'meter', role: 'img', 'aria-label': 'Strength ' + n + ' of 10', title: 'Strength ' + n + ' of 10' }, pips);
+  }
+  // The cast, weakest first. Picking one calls back with its id (or 'open' when allowed).
+  function pickCharacter(opts, done) {
+    var list = C.CAST.map(function (c) {
+      var taken = opts.taken.indexOf(c.id) >= 0, cur = c.id === opts.current;
+      return h('button', { class: 'charcard' + (cur ? ' cur' : '') + (taken ? ' taken' : ''), disabled: taken ? '' : null, 'data-char': c.id, onclick: function () { done(c.id); } }, [
+        faceEl(c.id, 56),
+        h('span', { class: 'info' }, [
+          h('span', { class: 'nmrow' }, [h('b', { text: c.name }), h('span', { class: 'title', text: c.title })]),
+          meterEl(c),
+          h('span', { class: 'bio', text: taken ? 'Already at the table.' : cur ? 'In this seat now.' : c.bio })
+        ])
+      ]);
+    });
+    overlay([
+      h('h2', { text: opts.heading }),
+      h('p', { class: 'note', text: 'Weakest at the top, strongest at the bottom.' }),
+      h('div', { class: 'charlist' }, list),
+      opts.allowOpen ? h('button', { class: 'btn', text: 'Leave the seat open', onclick: function () { done('open'); } }) : null,
+      h('button', { class: 'btn', text: 'Cancel', onclick: function () { closeOverlay(); if (opts.cancel) opts.cancel(); } })
+    ], 'pick');
+  }
+
   function teamTag(t, mine) { return h('span', { class: 'tag t' + (t === mine ? 0 : 1), text: t === mine ? 'Your team' : 'Opponents' }); }
 
   // ---------- online availability ----------
@@ -1990,10 +2453,39 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   }
 
   // ---------- menu ----------
-  function skillSelect(id, val) {
-    var s = h('select', { id: id });
-    B.SKILLS.forEach(function (k) { s.appendChild(h('option', { value: k, text: skillLabel(k), selected: k === val ? '' : null })); });
-    return s;
+  // Solo opponents and partner: seats 1 (right), 2 (partner), 3 (left), remembered between games.
+  function soloCast() {
+    var ids = (store('gd.chars') || '').split(',');
+    var ok = ids.length === 3 && ids.every(function (id) { return C.get(id); }) && ids[0] !== ids[1] && ids[1] !== ids[2] && ids[0] !== ids[2];
+    if (!ok) { ids = C.pick(3); store('gd.chars', ids.join(',')); }
+    return ids;
+  }
+  var SOLO_SEATS = [[2, 'Your partner', 'partner'], [1, 'Opponent on your right', 'right'], [3, 'Opponent on your left', 'left']];
+  function soloPanelKids(redraw) {
+    var ids = soloCast();
+    var rows = SOLO_SEATS.map(function (x) {
+      var seat = x[0], c = C.get(ids[seat - 1]);
+      return h('button', { class: 'castrow', id: 'cast-' + x[2], 'aria-label': x[1] + ': ' + c.name + ', strength ' + C.strength(c) + ' of 10. Tap to change.', onclick: function () {
+        pickCharacter({ heading: x[1], current: c.id, taken: ids.filter(function (id) { return id !== c.id; }), cancel: redraw }, function (id) {
+          ids[seat - 1] = id; store('gd.chars', ids.join(',')); closeOverlay(); redraw();
+        });
+      } }, [
+        faceEl(c.id, 44),
+        h('span', { class: 'info' }, [h('span', { class: 'nmrow' }, [h('b', { text: c.name }), h('span', { class: 'title', text: c.title })]),
+          h('span', { class: 'nmrow' }, [h('span', { class: 'tag t' + (seat === 2 ? 0 : 1), text: x[2] }), meterEl(c)])]),
+        h('span', { class: 'chev', text: '›' })
+      ]);
+    });
+    // how hard the table looks, from the two opponents
+    var opp = (C.strength(C.get(ids[0])) + C.strength(C.get(ids[2]))) / 2, pt = C.strength(C.get(ids[1]));
+    var feel = opp <= 3 ? 'A gentle table' : opp <= 5.5 ? 'A fair fight' : opp <= 8 ? 'A tough table' : 'Brace yourself';
+    if (opp - pt >= 4) feel += ', and your partner is outmatched';
+    else if (pt - opp >= 4) feel += ', but your partner has your back';
+    rows.push(h('p', { class: 'castsum', id: 'cast-sum' }, [h('b', { text: feel }), '.']));
+    return rows.concat([h('button', { class: 'btn small', id: 'shuffle-cast', text: '🎲 Someone new', onclick: function () {
+      store('gd.chars', C.pick(3, ids).join(','));
+      redraw();
+    } })]);
   }
   function showMenu() {
     stopCtrl();
@@ -2001,6 +2493,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var saved = store('gd.local');
     var nameInput = h('input', { type: 'text', id: 'player-name', maxlength: '14', placeholder: 'Your name', value: name, autocomplete: 'off' });
     function getName() { var n = nameInput.value.trim() || 'You'; store('gd.name', n); return n; }
+    var castBox = h('div', { class: 'cast' });
+    function drawCast() { castBox.replaceChildren.apply(castBox, soloPanelKids(drawCast)); }
+    drawCast();
     var online = h('div', { class: 'panel', id: 'online-panel' }, [
       h('h2', { text: 'Play with friends' }),
       h('p', { id: 'online-note', text: 'Checking for the game server…' })
@@ -2011,25 +2506,19 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       h('div', { class: 'panel' }, [h('div', { class: 'field' }, [h('label', { for: 'player-name', text: 'Name' }), nameInput])]),
       h('div', { class: 'panel' }, [
         h('h2', { text: 'Play against the computer' }),
-        h('div', { class: 'field' }, [h('label', { for: 'sk-partner', text: 'Your partner' }), skillSelect('sk-partner', store('gd.sk2') || 'normal')]),
-        h('div', { class: 'field' }, [h('label', { for: 'sk-right', text: 'Opponent on your right' }), skillSelect('sk-right', store('gd.sk1') || 'normal')]),
-        h('div', { class: 'field' }, [h('label', { for: 'sk-left', text: 'Opponent on your left' }), skillSelect('sk-left', store('gd.sk3') || 'normal')]),
+        h('p', { text: 'Pick who sits at your table. Tap someone to swap them.' }),
+        castBox,
         h('div', { class: 'row' }, [
           saved ? h('button', { class: 'btn', id: 'resume', text: 'Resume game', onclick: function () { startLocal(null, saved); } }) : null,
           h('button', { class: 'btn primary', id: 'start-solo', text: 'New game', onclick: function () {
-            var sk = [null, val('sk-right'), val('sk-partner'), val('sk-left')];
-            [1, 2, 3].forEach(function (i) { store('gd.sk' + i, sk[i]); });
-            startLocal([
-              { type: 'human', name: getName() },
-              { type: 'bot', skill: sk[1], name: 'East' }, { type: 'bot', skill: sk[2], name: 'Partner' }, { type: 'bot', skill: sk[3], name: 'West' }
-            ]);
+            var ids = soloCast();
+            startLocal([{ type: 'human', name: getName() }].concat(ids.map(C.seat)));
           } })
         ])
       ]),
       online,
       h('button', { class: 'btn', text: 'How to play', onclick: showRules })
     ]));
-    function val(id) { return document.getElementById(id).value; }
     probeServer(function fillOnline(ok, offline) {
       var note = document.getElementById('online-note');
       if (!note) return;
@@ -2086,7 +2575,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   function bubbleEl(b) { return h('div', { class: 'bubble' + (Date.now() - b.at < 400 ? ' fresh' : ''), role: 'status', text: b.text }); }
   function chatterQuote() {
     var lines = Object.keys(bubbles).map(Number).filter(bubbleFor).map(function (s) {
-      return h('p', { class: 'quote', text: view.seats[s].name + ' 🤖 “' + bubbles[s].text + '”' });
+      return h('p', { class: 'quote' }, [faceEl(view.seats[s].char, 24), ' ' + view.seats[s].name + ' “' + bubbles[s].text + '”']);
     });
     return lines.length ? h('div', null, lines) : null;
   }
@@ -2106,7 +2595,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     stopCtrl();
     var state, timer = null;
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
-    if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); }
+    var hello = null;
+    if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); state.banter = {}; hello = T.greet(state, state.banter); }
     dismissedResult = 0;
     function apply(s, a) {
       var before = T.snapshot(state), r = G.applyAction(state, s, a || { type: 'pass' });
@@ -2119,7 +2609,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       clearTimeout(timer);
       var bots = G.pendingSeats(state).filter(function (s) { return state.seats[s].type === 'bot'; });
       if (bots.length) timer = setTimeout(function () {
-        var s = bots[0], a = B.decide(state, s, state.seats[s].skill);
+        var s = bots[0], a = B.decide(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill));
         var r = apply(s, a);
         if (!r.ok) apply(s, { type: 'pass' });
         emit();
@@ -2129,15 +2619,18 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       mode: 'local',
       act: function (a) { var r = apply(0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
       canSetSkill: function () { return true; },
-      setSkill: function (seat, skill) {
-        if (!G.setSkill(state, seat, skill, skillLabel(skill))) return;
-        store('gd.sk' + seat, skill); // the next solo game starts with the same levels
+      setChar: function (seat, id) {
+        if (!G.setBot(state, seat, C.seat(id))) return;
+        // the next solo game starts with the same people
+        var ids = soloCast(); ids[seat - 1] = id;
+        if (ids.filter(function (x) { return x === id; }).length === 1) store('gd.chars', ids.join(','));
         emit();
       },
       stop: function () { clearTimeout(timer); },
       leave: function () { showMenu(); },
       restart: function () { store('gd.local', null); startLocal(state.seats); }
     };
+    showSay(hello);
     emit();
   }
 
@@ -2179,7 +2672,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       mode: 'online', send: send,
       act: function (a) { send({ t: 'act', action: a }); return true; },
       canSetSkill: function () { return !!(room && room.you && room.you.isHost); },
-      setSkill: function (seat, skill) { send({ t: 'setSkill', seat: seat, skill: skill }); },
+      setChar: function (seat, id) { send({ t: 'setChar', seat: seat, char: id }); },
       stop: function () { closed = true; try { ws.close(); } catch (e) {} },
       leave: function () { send({ t: 'leave' }); store('gd.room', null); setTimeout(showMenu, 50); },
       restart: function () { send({ t: 'restart' }); }
@@ -2191,23 +2684,25 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   // ---------- lobby ----------
   function showLobby() {
     var me = room.you;
+    var taken = room.seats.map(function (s) { return s.type === 'bot' && s.char; }).filter(Boolean);
     var rows = room.seats.map(function (s, i) {
+      var c = s.type === 'bot' ? C.get(s.char) : null;
       var label = s.type === 'human' ? s.name + (i === me.seat ? ' (you)' : '') + (s.connected ? '' : ' · offline')
-        : s.type === 'bot' ? (me.isHost ? 'Computer' : 'Computer · ' + skillLabel(s.skill)) : 'Open seat';
+        : s.type === 'bot' ? (c ? c.name : 'Computer · ' + skillLabel(s.skill)) : 'Open seat';
+      var team = h('span', { class: 'tag t' + (i % 2), text: i % 2 === 0 ? 'Team A' : 'Team B' });
+      var who = c ? h('span', { class: 'who' }, [h('span', { class: 'nmrow' }, [h('b', { text: c.name }), h('span', { class: 'title', text: c.title })]), h('span', { class: 'nmrow' }, [team, meterEl(c)])])
+        : h('span', { class: 'who', text: label });
       var controls = [];
       if (s.type !== 'human') {
         if (i !== me.seat) controls.push(h('button', { class: 'btn small', text: 'Sit', onclick: function () { ctrl.send({ t: 'sit', seat: i }); } }));
-        if (me.isHost) {
-          var sel = h('select', { id: 'seat-kind-' + i, 'aria-label': 'Seat ' + (i + 1), onchange: function () {
-            ctrl.send({ t: 'setSeat', seat: i, kind: sel.value === 'open' ? 'open' : 'bot', skill: sel.value });
-          } });
-          [['open', 'Open']].concat(B.SKILLS.map(function (k) { return [k, skillLabel(k)]; })).forEach(function (o) {
-            sel.appendChild(h('option', { value: o[0], text: o[1], selected: (s.type === 'open' ? 'open' : s.skill) === o[0] ? '' : null }));
+        if (me.isHost) controls.push(h('button', { class: 'btn small', id: 'seat-pick-' + i, text: c ? 'Change' : 'Add', 'aria-label': (c ? 'Change' : 'Add') + ' computer player in seat ' + (i + 1), onclick: function () {
+          pickCharacter({ heading: 'Seat ' + (i + 1) + ' · ' + (i % 2 === 0 ? 'Team A' : 'Team B'), current: c && c.id, taken: taken.filter(function (id) { return !c || id !== c.id; }), allowOpen: s.type === 'bot' }, function (id) {
+            closeOverlay();
+            ctrl.send(id === 'open' ? { t: 'setSeat', seat: i, kind: 'open' } : { t: 'setSeat', seat: i, kind: 'bot', char: id });
           });
-          controls.push(sel);
-        }
+        } }));
       }
-      return h('div', { class: 'seatrow' }, [h('span', { class: 'tag t' + (i % 2), text: i % 2 === 0 ? 'Team A' : 'Team B' }), h('span', { class: 'who', text: label })].concat(controls));
+      return h('div', { class: 'seatrow' + (c ? ' bot' : '') }, [c ? faceEl(c.id, 40) : team, who, controls.length ? h('span', { class: 'ctl' }, controls) : null]);
     });
     var link = location.origin + location.pathname + '?room=' + room.code;
     app.replaceChildren(h('div', { class: 'screen menu' }, [
@@ -2221,7 +2716,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       ]),
       h('div', { class: 'panel' }, [
         h('h2', { text: 'Seats' }),
-        h('p', { text: 'Partners sit across from each other: seats 1 and 3 against seats 2 and 4. Open seats become Normal computer players when the game starts.' }),
+        h('p', { text: 'Partners sit across from each other: seats 1 and 3 against seats 2 and 4. Open seats get a surprise computer player when the game starts.' }),
         h('div', { class: 'seatlist' }, rows)
       ]),
       me.isHost ? h('button', { class: 'btn primary', id: 'start-room', text: 'Start game', onclick: function () { ctrl.send({ t: 'start' }); } })
@@ -2297,8 +2792,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var place = view.finished.indexOf(s);
     var took = fx.linger && fx.linger.seat === s && fx.linger.until > Date.now();
     var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (view.turn === s ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') }, [
-      h('span', { class: 'nm', text: seat.name + (seat.type === 'bot' ? ' 🤖' : '') }),
-      seat.type === 'bot' && seat.skill ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
+      seat.type === 'bot' ? faceEl(seat.char, big() ? 30 : 26, 'pf') : null,
+      h('span', { class: 'nm', text: seat.name }),
+      seat.type === 'bot' && seat.skill && !C.get(seat.char) ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
       place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
         : h('span', { class: 'cnt' + (cnt != null && cnt <= 5 ? ' low' : '') + (cnt != null && cnt <= 2 && s !== view.seat ? ' last' : ''), text: cnt == null ? '10+' : cnt <= 2 && s !== view.seat ? cnt + (cnt === 1 ? ' card!' : ' cards!') : String(cnt) })
     ]);
@@ -2327,8 +2823,14 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     view = v;
     // tell everyone at the table when a computer player's level changes
     if (prev && prev.seats && prev.handNo === v.handNo) {
-      var changed = v.seats.filter(function (s, i) { return s.type === 'bot' && prev.seats[i] && prev.seats[i].type === 'bot' && prev.seats[i].skill !== s.skill; });
-      if (changed.length) setTimeout(function () { toast(changed.map(function (s) { return s.name + ' is now ' + skillLabel(s.skill); }).join('. ') + '.'); }, 0);
+      var msgs = [];
+      v.seats.forEach(function (s, i) {
+        var p = prev.seats[i];
+        if (s.type !== 'bot' || !p || p.type !== 'bot') return;
+        if (s.char && p.char !== s.char) msgs.push(s.name + ' takes over from ' + p.name);
+        else if (!s.char && p.skill !== s.skill) msgs.push(s.name + ' is now ' + skillLabel(s.skill));
+      });
+      if (msgs.length) setTimeout(function () { toast(msgs.join('. ') + '.'); }, 0);
     }
     A.react(prev, v, G.team); A.setMusic(true);
     noteEvents(prev, v);
@@ -2584,19 +3086,24 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   }
   function showPeekBar() { toast('Open the menu (☰) to bring the result back.'); }
 
-  // Computer player levels, changeable mid-game (solo, or by the host of an online room).
+  // Who the computer players are, swappable mid-game (solo, or by the host of an online room).
   function botLevels(v) {
     var bots = [1, 2, 3].map(function (d) { return (v.seat + d) % 4; }).filter(function (s) { return v.seats[s].type === 'bot'; });
     if (!bots.length) return null;
     var can = ctrl.canSetSkill();
     var where = function (s) { return s === G.partner(v.seat) ? 'partner' : (s === (v.seat + 1) % 4 ? 'right' : 'left'); };
-    return h('div', { class: 'botlevels' }, [h('p', { text: can ? 'Computer players' : 'Computer players (the host can change levels)' })].concat(bots.map(function (s) {
-      var seat = v.seats[s], id = 'lvl-seat-' + s;
-      var who = h('label', { for: id, class: 'who' }, [h('span', { class: 'tag t' + (G.team(s) === G.team(v.seat) ? 0 : 1), text: where(s) }), ' ' + seat.name]);
-      if (!can) return h('div', { class: 'seatrow' }, [who, h('span', { id: id, text: skillLabel(seat.skill) })]);
-      var sel = h('select', { id: id, onchange: function () { ctrl.setSkill(s, sel.value); } });
-      B.SKILLS.forEach(function (k) { sel.appendChild(h('option', { value: k, text: skillLabel(k), selected: k === seat.skill ? '' : null })); });
-      return h('div', { class: 'seatrow' }, [who, sel]);
+    var taken = v.seats.map(function (s) { return s.type === 'bot' && s.char; }).filter(Boolean);
+    return h('div', { class: 'botlevels' }, [h('p', { text: can ? 'Computer players (tap Swap to bring in someone else)' : 'Computer players (the host can swap them)' })].concat(bots.map(function (s) {
+      var seat = v.seats[s], c = C.get(seat.char);
+      var who = h('span', { class: 'who' }, [h('span', { class: 'nmrow' }, [h('span', { class: 'tag t' + (G.team(s) === G.team(v.seat) ? 0 : 1), text: where(s) }), h('b', { text: ' ' + seat.name })]),
+        c ? meterEl(c) : h('span', { class: 'title', text: skillLabel(seat.skill) })]);
+      var row = [faceEl(seat.char, 40), who];
+      if (can) row.push(h('button', { class: 'btn small', id: 'swap-seat-' + s, text: 'Swap', onclick: function () {
+        pickCharacter({ heading: 'Who should play ' + (where(s) === 'partner' ? 'as your partner' : 'on your ' + where(s)) + '?', current: c && c.id, taken: taken.filter(function (id) { return !c || id !== c.id; }), cancel: showGameMenu }, function (id) {
+          ctrl.setChar(s, id); closeOverlay();
+        });
+      } }));
+      return h('div', { class: 'seatrow' }, row);
     })));
   }
 

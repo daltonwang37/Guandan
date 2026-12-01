@@ -4,6 +4,7 @@
 (function () {
   'use strict';
   var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio, T = window.GuandanBanter;
+  var C = window.GuandanCharacters, F = window.GuandanFaces;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
   var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0, seenTribute = 0;
@@ -112,6 +113,40 @@
     app.appendChild(t);
     setTimeout(function () { t.remove(); }, 2600);
   }
+  // ---------- computer characters ----------
+  function faceEl(charId, size, cls) {
+    var c = C.get(charId), e = h('span', { class: 'face' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
+    if (c) e.innerHTML = F.svg(c.face, size, c.name); else { e.textContent = '🤖'; e.classList.add('robot'); }
+    return e;
+  }
+  // Strength as a row of 10 pips, with the number for screen readers.
+  function meterEl(c) {
+    var n = C.strength(c), pips = [];
+    for (var i = 1; i <= 10; i++) pips.push(h('i', { class: i <= n ? 'on' + (n >= 8 ? ' hot' : '') : '' }));
+    return h('span', { class: 'meter', role: 'img', 'aria-label': 'Strength ' + n + ' of 10', title: 'Strength ' + n + ' of 10' }, pips);
+  }
+  // The cast, weakest first. Picking one calls back with its id (or 'open' when allowed).
+  function pickCharacter(opts, done) {
+    var list = C.CAST.map(function (c) {
+      var taken = opts.taken.indexOf(c.id) >= 0, cur = c.id === opts.current;
+      return h('button', { class: 'charcard' + (cur ? ' cur' : '') + (taken ? ' taken' : ''), disabled: taken ? '' : null, 'data-char': c.id, onclick: function () { done(c.id); } }, [
+        faceEl(c.id, 56),
+        h('span', { class: 'info' }, [
+          h('span', { class: 'nmrow' }, [h('b', { text: c.name }), h('span', { class: 'title', text: c.title })]),
+          meterEl(c),
+          h('span', { class: 'bio', text: taken ? 'Already at the table.' : cur ? 'In this seat now.' : c.bio })
+        ])
+      ]);
+    });
+    overlay([
+      h('h2', { text: opts.heading }),
+      h('p', { class: 'note', text: 'Weakest at the top, strongest at the bottom.' }),
+      h('div', { class: 'charlist' }, list),
+      opts.allowOpen ? h('button', { class: 'btn', text: 'Leave the seat open', onclick: function () { done('open'); } }) : null,
+      h('button', { class: 'btn', text: 'Cancel', onclick: function () { closeOverlay(); if (opts.cancel) opts.cancel(); } })
+    ], 'pick');
+  }
+
   function teamTag(t, mine) { return h('span', { class: 'tag t' + (t === mine ? 0 : 1), text: t === mine ? 'Your team' : 'Opponents' }); }
 
   // ---------- online availability ----------
@@ -124,10 +159,39 @@
   }
 
   // ---------- menu ----------
-  function skillSelect(id, val) {
-    var s = h('select', { id: id });
-    B.SKILLS.forEach(function (k) { s.appendChild(h('option', { value: k, text: skillLabel(k), selected: k === val ? '' : null })); });
-    return s;
+  // Solo opponents and partner: seats 1 (right), 2 (partner), 3 (left), remembered between games.
+  function soloCast() {
+    var ids = (store('gd.chars') || '').split(',');
+    var ok = ids.length === 3 && ids.every(function (id) { return C.get(id); }) && ids[0] !== ids[1] && ids[1] !== ids[2] && ids[0] !== ids[2];
+    if (!ok) { ids = C.pick(3); store('gd.chars', ids.join(',')); }
+    return ids;
+  }
+  var SOLO_SEATS = [[2, 'Your partner', 'partner'], [1, 'Opponent on your right', 'right'], [3, 'Opponent on your left', 'left']];
+  function soloPanelKids(redraw) {
+    var ids = soloCast();
+    var rows = SOLO_SEATS.map(function (x) {
+      var seat = x[0], c = C.get(ids[seat - 1]);
+      return h('button', { class: 'castrow', id: 'cast-' + x[2], 'aria-label': x[1] + ': ' + c.name + ', strength ' + C.strength(c) + ' of 10. Tap to change.', onclick: function () {
+        pickCharacter({ heading: x[1], current: c.id, taken: ids.filter(function (id) { return id !== c.id; }), cancel: redraw }, function (id) {
+          ids[seat - 1] = id; store('gd.chars', ids.join(',')); closeOverlay(); redraw();
+        });
+      } }, [
+        faceEl(c.id, 44),
+        h('span', { class: 'info' }, [h('span', { class: 'nmrow' }, [h('b', { text: c.name }), h('span', { class: 'title', text: c.title })]),
+          h('span', { class: 'nmrow' }, [h('span', { class: 'tag t' + (seat === 2 ? 0 : 1), text: x[2] }), meterEl(c)])]),
+        h('span', { class: 'chev', text: '›' })
+      ]);
+    });
+    // how hard the table looks, from the two opponents
+    var opp = (C.strength(C.get(ids[0])) + C.strength(C.get(ids[2]))) / 2, pt = C.strength(C.get(ids[1]));
+    var feel = opp <= 3 ? 'A gentle table' : opp <= 5.5 ? 'A fair fight' : opp <= 8 ? 'A tough table' : 'Brace yourself';
+    if (opp - pt >= 4) feel += ', and your partner is outmatched';
+    else if (pt - opp >= 4) feel += ', but your partner has your back';
+    rows.push(h('p', { class: 'castsum', id: 'cast-sum' }, [h('b', { text: feel }), '.']));
+    return rows.concat([h('button', { class: 'btn small', id: 'shuffle-cast', text: '🎲 Someone new', onclick: function () {
+      store('gd.chars', C.pick(3, ids).join(','));
+      redraw();
+    } })]);
   }
   function showMenu() {
     stopCtrl();
@@ -135,6 +199,9 @@
     var saved = store('gd.local');
     var nameInput = h('input', { type: 'text', id: 'player-name', maxlength: '14', placeholder: 'Your name', value: name, autocomplete: 'off' });
     function getName() { var n = nameInput.value.trim() || 'You'; store('gd.name', n); return n; }
+    var castBox = h('div', { class: 'cast' });
+    function drawCast() { castBox.replaceChildren.apply(castBox, soloPanelKids(drawCast)); }
+    drawCast();
     var online = h('div', { class: 'panel', id: 'online-panel' }, [
       h('h2', { text: 'Play with friends' }),
       h('p', { id: 'online-note', text: 'Checking for the game server…' })
@@ -145,25 +212,19 @@
       h('div', { class: 'panel' }, [h('div', { class: 'field' }, [h('label', { for: 'player-name', text: 'Name' }), nameInput])]),
       h('div', { class: 'panel' }, [
         h('h2', { text: 'Play against the computer' }),
-        h('div', { class: 'field' }, [h('label', { for: 'sk-partner', text: 'Your partner' }), skillSelect('sk-partner', store('gd.sk2') || 'normal')]),
-        h('div', { class: 'field' }, [h('label', { for: 'sk-right', text: 'Opponent on your right' }), skillSelect('sk-right', store('gd.sk1') || 'normal')]),
-        h('div', { class: 'field' }, [h('label', { for: 'sk-left', text: 'Opponent on your left' }), skillSelect('sk-left', store('gd.sk3') || 'normal')]),
+        h('p', { text: 'Pick who sits at your table. Tap someone to swap them.' }),
+        castBox,
         h('div', { class: 'row' }, [
           saved ? h('button', { class: 'btn', id: 'resume', text: 'Resume game', onclick: function () { startLocal(null, saved); } }) : null,
           h('button', { class: 'btn primary', id: 'start-solo', text: 'New game', onclick: function () {
-            var sk = [null, val('sk-right'), val('sk-partner'), val('sk-left')];
-            [1, 2, 3].forEach(function (i) { store('gd.sk' + i, sk[i]); });
-            startLocal([
-              { type: 'human', name: getName() },
-              { type: 'bot', skill: sk[1], name: 'East' }, { type: 'bot', skill: sk[2], name: 'Partner' }, { type: 'bot', skill: sk[3], name: 'West' }
-            ]);
+            var ids = soloCast();
+            startLocal([{ type: 'human', name: getName() }].concat(ids.map(C.seat)));
           } })
         ])
       ]),
       online,
       h('button', { class: 'btn', text: 'How to play', onclick: showRules })
     ]));
-    function val(id) { return document.getElementById(id).value; }
     probeServer(function fillOnline(ok, offline) {
       var note = document.getElementById('online-note');
       if (!note) return;
@@ -220,7 +281,7 @@
   function bubbleEl(b) { return h('div', { class: 'bubble' + (Date.now() - b.at < 400 ? ' fresh' : ''), role: 'status', text: b.text }); }
   function chatterQuote() {
     var lines = Object.keys(bubbles).map(Number).filter(bubbleFor).map(function (s) {
-      return h('p', { class: 'quote', text: view.seats[s].name + ' 🤖 “' + bubbles[s].text + '”' });
+      return h('p', { class: 'quote' }, [faceEl(view.seats[s].char, 24), ' ' + view.seats[s].name + ' “' + bubbles[s].text + '”']);
     });
     return lines.length ? h('div', null, lines) : null;
   }
@@ -240,7 +301,8 @@
     stopCtrl();
     var state, timer = null;
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
-    if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); }
+    var hello = null;
+    if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); state.banter = {}; hello = T.greet(state, state.banter); }
     dismissedResult = 0;
     function apply(s, a) {
       var before = T.snapshot(state), r = G.applyAction(state, s, a || { type: 'pass' });
@@ -253,7 +315,7 @@
       clearTimeout(timer);
       var bots = G.pendingSeats(state).filter(function (s) { return state.seats[s].type === 'bot'; });
       if (bots.length) timer = setTimeout(function () {
-        var s = bots[0], a = B.decide(state, s, state.seats[s].skill);
+        var s = bots[0], a = B.decide(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill));
         var r = apply(s, a);
         if (!r.ok) apply(s, { type: 'pass' });
         emit();
@@ -263,15 +325,18 @@
       mode: 'local',
       act: function (a) { var r = apply(0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
       canSetSkill: function () { return true; },
-      setSkill: function (seat, skill) {
-        if (!G.setSkill(state, seat, skill, skillLabel(skill))) return;
-        store('gd.sk' + seat, skill); // the next solo game starts with the same levels
+      setChar: function (seat, id) {
+        if (!G.setBot(state, seat, C.seat(id))) return;
+        // the next solo game starts with the same people
+        var ids = soloCast(); ids[seat - 1] = id;
+        if (ids.filter(function (x) { return x === id; }).length === 1) store('gd.chars', ids.join(','));
         emit();
       },
       stop: function () { clearTimeout(timer); },
       leave: function () { showMenu(); },
       restart: function () { store('gd.local', null); startLocal(state.seats); }
     };
+    showSay(hello);
     emit();
   }
 
@@ -313,7 +378,7 @@
       mode: 'online', send: send,
       act: function (a) { send({ t: 'act', action: a }); return true; },
       canSetSkill: function () { return !!(room && room.you && room.you.isHost); },
-      setSkill: function (seat, skill) { send({ t: 'setSkill', seat: seat, skill: skill }); },
+      setChar: function (seat, id) { send({ t: 'setChar', seat: seat, char: id }); },
       stop: function () { closed = true; try { ws.close(); } catch (e) {} },
       leave: function () { send({ t: 'leave' }); store('gd.room', null); setTimeout(showMenu, 50); },
       restart: function () { send({ t: 'restart' }); }
@@ -325,23 +390,25 @@
   // ---------- lobby ----------
   function showLobby() {
     var me = room.you;
+    var taken = room.seats.map(function (s) { return s.type === 'bot' && s.char; }).filter(Boolean);
     var rows = room.seats.map(function (s, i) {
+      var c = s.type === 'bot' ? C.get(s.char) : null;
       var label = s.type === 'human' ? s.name + (i === me.seat ? ' (you)' : '') + (s.connected ? '' : ' · offline')
-        : s.type === 'bot' ? (me.isHost ? 'Computer' : 'Computer · ' + skillLabel(s.skill)) : 'Open seat';
+        : s.type === 'bot' ? (c ? c.name : 'Computer · ' + skillLabel(s.skill)) : 'Open seat';
+      var team = h('span', { class: 'tag t' + (i % 2), text: i % 2 === 0 ? 'Team A' : 'Team B' });
+      var who = c ? h('span', { class: 'who' }, [h('span', { class: 'nmrow' }, [h('b', { text: c.name }), h('span', { class: 'title', text: c.title })]), h('span', { class: 'nmrow' }, [team, meterEl(c)])])
+        : h('span', { class: 'who', text: label });
       var controls = [];
       if (s.type !== 'human') {
         if (i !== me.seat) controls.push(h('button', { class: 'btn small', text: 'Sit', onclick: function () { ctrl.send({ t: 'sit', seat: i }); } }));
-        if (me.isHost) {
-          var sel = h('select', { id: 'seat-kind-' + i, 'aria-label': 'Seat ' + (i + 1), onchange: function () {
-            ctrl.send({ t: 'setSeat', seat: i, kind: sel.value === 'open' ? 'open' : 'bot', skill: sel.value });
-          } });
-          [['open', 'Open']].concat(B.SKILLS.map(function (k) { return [k, skillLabel(k)]; })).forEach(function (o) {
-            sel.appendChild(h('option', { value: o[0], text: o[1], selected: (s.type === 'open' ? 'open' : s.skill) === o[0] ? '' : null }));
+        if (me.isHost) controls.push(h('button', { class: 'btn small', id: 'seat-pick-' + i, text: c ? 'Change' : 'Add', 'aria-label': (c ? 'Change' : 'Add') + ' computer player in seat ' + (i + 1), onclick: function () {
+          pickCharacter({ heading: 'Seat ' + (i + 1) + ' · ' + (i % 2 === 0 ? 'Team A' : 'Team B'), current: c && c.id, taken: taken.filter(function (id) { return !c || id !== c.id; }), allowOpen: s.type === 'bot' }, function (id) {
+            closeOverlay();
+            ctrl.send(id === 'open' ? { t: 'setSeat', seat: i, kind: 'open' } : { t: 'setSeat', seat: i, kind: 'bot', char: id });
           });
-          controls.push(sel);
-        }
+        } }));
       }
-      return h('div', { class: 'seatrow' }, [h('span', { class: 'tag t' + (i % 2), text: i % 2 === 0 ? 'Team A' : 'Team B' }), h('span', { class: 'who', text: label })].concat(controls));
+      return h('div', { class: 'seatrow' + (c ? ' bot' : '') }, [c ? faceEl(c.id, 40) : team, who, controls.length ? h('span', { class: 'ctl' }, controls) : null]);
     });
     var link = location.origin + location.pathname + '?room=' + room.code;
     app.replaceChildren(h('div', { class: 'screen menu' }, [
@@ -355,7 +422,7 @@
       ]),
       h('div', { class: 'panel' }, [
         h('h2', { text: 'Seats' }),
-        h('p', { text: 'Partners sit across from each other: seats 1 and 3 against seats 2 and 4. Open seats become Normal computer players when the game starts.' }),
+        h('p', { text: 'Partners sit across from each other: seats 1 and 3 against seats 2 and 4. Open seats get a surprise computer player when the game starts.' }),
         h('div', { class: 'seatlist' }, rows)
       ]),
       me.isHost ? h('button', { class: 'btn primary', id: 'start-room', text: 'Start game', onclick: function () { ctrl.send({ t: 'start' }); } })
@@ -431,8 +498,9 @@
     var place = view.finished.indexOf(s);
     var took = fx.linger && fx.linger.seat === s && fx.linger.until > Date.now();
     var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (view.turn === s ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') }, [
-      h('span', { class: 'nm', text: seat.name + (seat.type === 'bot' ? ' 🤖' : '') }),
-      seat.type === 'bot' && seat.skill ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
+      seat.type === 'bot' ? faceEl(seat.char, big() ? 30 : 26, 'pf') : null,
+      h('span', { class: 'nm', text: seat.name }),
+      seat.type === 'bot' && seat.skill && !C.get(seat.char) ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
       place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
         : h('span', { class: 'cnt' + (cnt != null && cnt <= 5 ? ' low' : '') + (cnt != null && cnt <= 2 && s !== view.seat ? ' last' : ''), text: cnt == null ? '10+' : cnt <= 2 && s !== view.seat ? cnt + (cnt === 1 ? ' card!' : ' cards!') : String(cnt) })
     ]);
@@ -461,8 +529,14 @@
     view = v;
     // tell everyone at the table when a computer player's level changes
     if (prev && prev.seats && prev.handNo === v.handNo) {
-      var changed = v.seats.filter(function (s, i) { return s.type === 'bot' && prev.seats[i] && prev.seats[i].type === 'bot' && prev.seats[i].skill !== s.skill; });
-      if (changed.length) setTimeout(function () { toast(changed.map(function (s) { return s.name + ' is now ' + skillLabel(s.skill); }).join('. ') + '.'); }, 0);
+      var msgs = [];
+      v.seats.forEach(function (s, i) {
+        var p = prev.seats[i];
+        if (s.type !== 'bot' || !p || p.type !== 'bot') return;
+        if (s.char && p.char !== s.char) msgs.push(s.name + ' takes over from ' + p.name);
+        else if (!s.char && p.skill !== s.skill) msgs.push(s.name + ' is now ' + skillLabel(s.skill));
+      });
+      if (msgs.length) setTimeout(function () { toast(msgs.join('. ') + '.'); }, 0);
     }
     A.react(prev, v, G.team); A.setMusic(true);
     noteEvents(prev, v);
@@ -718,19 +792,24 @@
   }
   function showPeekBar() { toast('Open the menu (☰) to bring the result back.'); }
 
-  // Computer player levels, changeable mid-game (solo, or by the host of an online room).
+  // Who the computer players are, swappable mid-game (solo, or by the host of an online room).
   function botLevels(v) {
     var bots = [1, 2, 3].map(function (d) { return (v.seat + d) % 4; }).filter(function (s) { return v.seats[s].type === 'bot'; });
     if (!bots.length) return null;
     var can = ctrl.canSetSkill();
     var where = function (s) { return s === G.partner(v.seat) ? 'partner' : (s === (v.seat + 1) % 4 ? 'right' : 'left'); };
-    return h('div', { class: 'botlevels' }, [h('p', { text: can ? 'Computer players' : 'Computer players (the host can change levels)' })].concat(bots.map(function (s) {
-      var seat = v.seats[s], id = 'lvl-seat-' + s;
-      var who = h('label', { for: id, class: 'who' }, [h('span', { class: 'tag t' + (G.team(s) === G.team(v.seat) ? 0 : 1), text: where(s) }), ' ' + seat.name]);
-      if (!can) return h('div', { class: 'seatrow' }, [who, h('span', { id: id, text: skillLabel(seat.skill) })]);
-      var sel = h('select', { id: id, onchange: function () { ctrl.setSkill(s, sel.value); } });
-      B.SKILLS.forEach(function (k) { sel.appendChild(h('option', { value: k, text: skillLabel(k), selected: k === seat.skill ? '' : null })); });
-      return h('div', { class: 'seatrow' }, [who, sel]);
+    var taken = v.seats.map(function (s) { return s.type === 'bot' && s.char; }).filter(Boolean);
+    return h('div', { class: 'botlevels' }, [h('p', { text: can ? 'Computer players (tap Swap to bring in someone else)' : 'Computer players (the host can swap them)' })].concat(bots.map(function (s) {
+      var seat = v.seats[s], c = C.get(seat.char);
+      var who = h('span', { class: 'who' }, [h('span', { class: 'nmrow' }, [h('span', { class: 'tag t' + (G.team(s) === G.team(v.seat) ? 0 : 1), text: where(s) }), h('b', { text: ' ' + seat.name })]),
+        c ? meterEl(c) : h('span', { class: 'title', text: skillLabel(seat.skill) })]);
+      var row = [faceEl(seat.char, 40), who];
+      if (can) row.push(h('button', { class: 'btn small', id: 'swap-seat-' + s, text: 'Swap', onclick: function () {
+        pickCharacter({ heading: 'Who should play ' + (where(s) === 'partner' ? 'as your partner' : 'on your ' + where(s)) + '?', current: c && c.id, taken: taken.filter(function (id) { return !c || id !== c.id; }), cancel: showGameMenu }, function (id) {
+          ctrl.setChar(s, id); closeOverlay();
+        });
+      } }));
+      return h('div', { class: 'seatrow' }, row);
     })));
   }
 

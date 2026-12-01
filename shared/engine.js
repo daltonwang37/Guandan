@@ -595,7 +595,7 @@
   function viewFor(state, seat) {
     return {
       seat: seat,
-      seats: state.seats.map(function (s) { return { name: s.name, type: s.type, skill: s.skill, connected: s.connected !== false }; }),
+      seats: state.seats.map(function (s) { return { name: s.name, type: s.type, skill: s.skill, char: s.char || null, connected: s.connected !== false }; }),
       levels: state.levels.slice(),
       aFailures: state.aFailures.slice(),
       rules: state.rules,
@@ -634,6 +634,16 @@
     return true;
   }
 
+  // Put a different computer character in a seat mid-game: bot = { char, name, skill }.
+  function setBot(state, seat, bot) {
+    var s = state.seats[seat];
+    if (!s || s.type !== 'bot' || !bot || !bot.char || s.char === bot.char) return false;
+    var old = seatName(state, seat);
+    s.char = bot.char; s.name = bot.name; s.skill = bot.skill;
+    log(state, bot.name + ' takes over from ' + old + '.');
+    return true;
+  }
+
   return {
     setupTribute: setupTribute, // exported for tests
     DEFAULT_RULES: DEFAULT_RULES, SJ: SJ, BJ: BJ, LEVEL_VALUE: LEVEL_VALUE, SUIT_SYMBOL: SUIT_SYMBOL,
@@ -642,6 +652,6 @@
     classify: classify, beats: beats, isBomb: isBomb, strength: strength, candidates: candidates,
     groupHand: groupHand, team: team, partner: partner, createGame: createGame, startHand: startHand,
     applyAction: applyAction, legalCombos: legalCombos, mustBeat: mustBeat, returnOptions: returnOptions,
-    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, highestTributeCard: highestTributeCard
+    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, highestTributeCard: highestTributeCard
   };
 });
