@@ -11,6 +11,89 @@
   function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || (k ? k.charAt(0).toUpperCase() + k.slice(1) : ''); }
   var bubbles = {}, bubbleTimer = null; // seat -> { text, until }: computer players' table talk
 
+  // ---------- table effects ----------
+  // Animations use a negative delay worked out from when the event happened, so the table can
+  // re-render at any moment without restarting them.
+  var fx = { played: {}, linger: null, dealAt: 0, turnAt: 0, stats: null, lingerTimer: null };
+  function since(t) { return Date.now() - t; }
+  function animDelay(t, extra) { return (-(since(t)) + (extra || 0)) + 'ms'; }
+  function actKey(a) { return a ? a.type + ':' + (a.cards ? a.cards.map(function (c) { return c.id; }).join(',') : '') : ''; }
+  var BOMB_TYPES = { bomb: 1, sf: 1, jokerbomb: 1 };
+  function bombTitle(c) { return c.type === 'jokerbomb' ? 'JOKER BOMB!' : c.type === 'sf' ? 'STRAIGHT FLUSH!' : c.size >= 6 ? 'MEGA BOMB!' : 'BOMB!'; }
+  var SHORT = { single: '', pair: 'Pair', triple: 'Triple', fullhouse: 'Full house', straight: 'Straight', tube: 'Three pairs', plate: 'Two triples' };
+  function comboChip(c) { return BOMB_TYPES[c.type] ? (c.type === 'bomb' ? '💣 ' + c.size + '-card bomb' : c.type === 'sf' ? '💣 Straight flush' : '💥 Joker bomb') : SHORT[c.type] || ''; }
+
+  function noteEvents(prev, v) {
+    var now = Date.now();
+    var sameHand = prev && prev.handNo === v.handNo, live = sameHand;
+    if (!sameHand) {
+      fx.played = {}; fx.linger = null;
+      fx.stats = { handNo: v.handNo, bombs: 0, best: null, tricks: [0, 0, 0, 0] };
+      var untouched = v.lastAct.every(function (a) { return !a; }) && !v.finished.length;
+      if (untouched && v.hand.length) fx.dealAt = now;
+      live = untouched; // joined or resumed mid-hand: no fireworks for old plays
+      if (!live) fx.stats = null; // and no recap for a hand we did not see from the start
+    }
+    var newPlay = false;
+    for (var s = 0; s < 4; s++) {
+      var a = v.lastAct[s];
+      if (!a || a.type !== 'play' || (sameHand && actKey(a) === actKey(prev.lastAct[s]))) continue;
+      if (!live) continue;
+      newPlay = true;
+      fx.played[s] = now;
+      if (BOMB_TYPES[a.combo.type]) {
+        fx.stats.bombs++; bombFx(a.combo, s, v); // live, so stats exist
+        if (!fx.stats.best || G.strength(a.combo) > G.strength(fx.stats.best.combo)) fx.stats.best = { seat: s, combo: a.combo };
+      }
+    }
+    if (newPlay) fx.linger = null;
+    // the last pass of a trick clears the table at once: keep it in view for a moment,
+    // with the winner marked, so everyone sees who took it
+    if (sameHand && prev.phase === 'play' && prev.trick && prev.trick.last && !v.trick) {
+      var w = prev.trick.last.seat;
+      if (fx.stats) fx.stats.tricks[w]++;
+      fx.linger = { seat: w, acts: prev.lastAct.slice(), at: now, until: now + 1500 };
+      clearTimeout(fx.lingerTimer);
+      fx.lingerTimer = setTimeout(function () { fx.linger = null; if (view) renderGame(); }, 1550);
+    }
+    if (sameHand && v.finished.length > prev.finished.length && v.phase === 'play') {
+      var out = v.finished[v.finished.length - 1];
+      setTimeout(function () { if (view && view.handNo === v.handNo) outFx(out, v.finished.length, v); }, app.querySelector('.fxlayer') ? 1100 : 0);
+    }
+    var myTurn = v.phase === 'play' && v.turn === v.seat && v.hand.length;
+    if (myTurn && !(prev && prev.phase === 'play' && prev.turn === v.seat)) fx.turnAt = now;
+  }
+  function lingerAct(s) { return fx.linger && fx.linger.until > Date.now() ? fx.linger.acts[s] : null; }
+
+  // A short banner when someone plays their last card (the hand-over screen covers the last one).
+  function outFx(s, place, v) {
+    var mine = G.team(s) === G.team(v.seat);
+    var who = s === v.seat ? 'You are' : v.seats[s].name + ' is';
+    var medal = ['🥇', '🥈', '🥉'][place - 1] || '';
+    var line = place === 1 ? (s === v.seat ? 'Great hand!' : s === G.partner(v.seat) ? 'Now help your partner by getting out next.' : 'Stop the other one from getting out!')
+      : place === 2 && mine ? 'Your team is set for a big win.' : '';
+    var layer = h('div', { class: 'fxlayer out ' + (mine ? 'good' : 'bad'), 'aria-hidden': 'true' }, [
+      h('div', { class: 'boom' }, [h('b', { text: medal + ' ' + who + ' out' }), line ? h('span', { text: line }) : null])
+    ]);
+    var old = app.querySelector('.fxlayer'); if (old) old.remove();
+    app.appendChild(layer);
+    setTimeout(function () { layer.remove(); }, 1500);
+  }
+  function bombFx(combo, s, v) {
+    var old = app.querySelector('.fxlayer'); if (old) old.remove();
+    var mine = G.team(s) === G.team(v.seat);
+    var who = s === v.seat ? 'You' : v.seats[s].name;
+    var big = combo.type === 'jokerbomb' || combo.type === 'sf' || combo.size >= 6;
+    var layer = h('div', { class: 'fxlayer ' + (mine ? 'good' : 'bad') + (big ? ' huge' : ''), 'aria-hidden': 'true' }, [
+      h('div', { class: 'flash' }),
+      h('div', { class: 'boom' }, [h('b', { text: bombTitle(combo) }), h('span', { text: who + (s === v.seat ? ' bomb' : ' bombs') + (mine ? '' : ' you') + (combo.type === 'bomb' ? ' with ' + combo.size + ' of a kind' : '') })])
+    ]);
+    app.appendChild(layer);
+    app.classList.remove('shake', 'shake-big'); void app.offsetWidth;
+    app.classList.add(big ? 'shake-big' : 'shake');
+    setTimeout(function () { layer.remove(); app.classList.remove('shake', 'shake-big'); }, big ? 1900 : 1400);
+  }
+
   function h(tag, attrs, kids) {
     var e = document.createElement(tag);
     if (attrs) Object.keys(attrs).forEach(function (k) {
@@ -142,8 +225,17 @@
     return lines.length ? h('div', null, lines) : null;
   }
 
-  function stopCtrl() { A.setMusic(false); bubbles = {}; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
+  function stopCtrl() { fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
 
+  // Computer players wait a little longer after a trick is won or a bomb goes off,
+  // so the moment can be seen before the next card lands.
+  function localDelay(state) {
+    if (state.phase === 'return') return 500;
+    if (!state.trick) return 1350;
+    var c = state.trick.last && state.trick.last.combo;
+    if (c && BOMB_TYPES[c.type]) return c.type === 'bomb' && c.size < 6 ? 1300 : 1800;
+    return 850;
+  }
   function startLocal(seats, savedJson) {
     stopCtrl();
     var state, timer = null;
@@ -165,7 +257,7 @@
         var r = apply(s, a);
         if (!r.ok) apply(s, { type: 'pass' });
         emit();
-      }, state.phase === 'return' ? 500 : 850);
+      }, localDelay(state));
     }
     ctrl = {
       mode: 'local',
@@ -288,23 +380,61 @@
     e.setAttribute('aria-label', G.cardName(c) + (wild ? ', wild' : ''));
     return e;
   }
-  function playedEl(act, winning, maxW) {
-    var box = h('div', { class: 'played' + (winning ? ' win' : '') });
+  function playedEl(act, winning, maxW, s, pos) {
+    var ghost = false;
+    if (!act && s != null && lingerAct(s)) { act = lingerAct(s); ghost = true; winning = fx.linger.seat === s; }
+    var bomb = act && act.type === 'play' && BOMB_TYPES[act.combo.type];
+    var box = h('div', { class: 'played' + (winning ? ' win' : '') + (ghost ? ' ghost' : '') + (bomb ? ' bomb' : '') });
     if (!act) return box;
-    if (act.type === 'pass') { box.appendChild(h('span', { class: 'passed', text: 'Pass' })); return box; }
-    var n = act.cards.length, step = n > 1 ? Math.min(29, (maxW - 27) / (n - 1)) : 0;
-    act.cards.forEach(function (c, i) { var m = cardEl(c, 'mini'); if (i) m.style.marginLeft = (step - 27) + 'px'; box.appendChild(m); });
+    if (act.type === 'pass') { if (!ghost) box.appendChild(h('span', { class: 'passed', text: 'Pass' })); return box; }
+    var mw = big() ? 34 : 27;
+    var row = h('div', { class: 'cards' });
+    var n = act.cards.length, step = n > 1 ? Math.min(mw + 2, (maxW - mw) / (n - 1)) : 0;
+    var t = !ghost && s != null && fx.played[s] && since(fx.played[s]) < 700 ? fx.played[s] : 0;
+    arrange(act).forEach(function (c, i) {
+      var m = cardEl(c, 'mini'); if (i) m.style.marginLeft = (step - mw) + 'px';
+      if (t) { m.classList.add('fly', 'from-' + pos); m.style.animationDelay = animDelay(t, i * 30); }
+      row.appendChild(m);
+    });
+    box.appendChild(row);
+    var chip = comboChip(act.combo);
+    if (chip) box.appendChild(h('span', { class: 'chip' + (bomb ? ' boom' : ''), text: chip }));
+    if (ghost && winning) box.appendChild(h('span', { class: 'chip took', text: (s === view.seat ? 'You take' : view.seats[s].name + ' takes') + ' it' }));
     box.title = G.comboName(act.combo);
     return box;
   }
+  // Show wild cards in the slot they fill: inside a straight's gap, or with the triple of a full house.
+  var SEQ = { straight: [5, 1], sf: [5, 1], tube: [3, 2], plate: [2, 3] };
+  function arrange(act) {
+    var cards = act.cards, c = act.combo, lv = view.level;
+    var wilds = cards.filter(function (x) { return G.isWild(x, lv); });
+    if (!wilds.length && c.type !== 'fullhouse') return cards;
+    var normals = cards.filter(function (x) { return !G.isWild(x, lv); }), w = wilds.slice(), out = [];
+    var take = function (r, n) {
+      var got = normals.filter(function (x) { return x.rank === r || (r === 1 && x.rank === 14); }).slice(0, n);
+      got.forEach(function (x) { normals.splice(normals.indexOf(x), 1); out.push(x); });
+      for (var i = got.length; i < n && w.length; i++) out.push(w.shift());
+    };
+    if (SEQ[c.type]) {
+      var len = SEQ[c.type][0], mult = SEQ[c.type][1];
+      for (var r = c.rank - len + 1; r <= c.rank; r++) take(r, mult);
+    } else if (c.type === 'fullhouse') {
+      take(c.rank === G.LEVEL_VALUE ? lv : c.rank, 3);
+      var rest = normals.slice(); normals = [];
+      out = out.concat(rest);
+    } else return cards;
+    return out.concat(normals, w);
+  }
+  function big() { return (window.innerHeight || 700) >= 720; }
   function plateEl(s) {
     var myTeam = G.team(view.seat), seat = view.seats[s], cnt = view.counts[s];
     var place = view.finished.indexOf(s);
-    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (view.turn === s ? ' turn' : '') + (seat.connected === false ? ' off' : '') }, [
+    var took = fx.linger && fx.linger.seat === s && fx.linger.until > Date.now();
+    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (view.turn === s ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') }, [
       h('span', { class: 'nm', text: seat.name + (seat.type === 'bot' ? ' 🤖' : '') }),
       seat.type === 'bot' && seat.skill ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
       place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
-        : h('span', { class: 'cnt' + (cnt != null && cnt <= 5 ? ' low' : ''), text: cnt == null ? '10+' : String(cnt) })
+        : h('span', { class: 'cnt' + (cnt != null && cnt <= 5 ? ' low' : '') + (cnt != null && cnt <= 2 && s !== view.seat ? ' last' : ''), text: cnt == null ? '10+' : cnt <= 2 && s !== view.seat ? cnt + (cnt === 1 ? ' card!' : ' cards!') : String(cnt) })
     ]);
     return p;
   }
@@ -313,7 +443,7 @@
     var b = bubbleFor(s);
     return h('div', { class: 'seat ' + pos }, [
       h('div', { class: 'platewrap' }, [plateEl(s), b && pos !== 'top' ? bubbleEl(b) : null]),
-      playedEl(view.lastAct[s], winning, maxW),
+      playedEl(view.lastAct[s], winning, maxW, s, pos),
       b && pos === 'top' ? bubbleEl(b) : null // partner across: under their cards, in the open middle of the table
     ]);
   }
@@ -335,6 +465,7 @@
       if (changed.length) setTimeout(function () { toast(changed.map(function (s) { return s.name + ' is now ' + skillLabel(s.skill); }).join('. ') + '.'); }, 0);
     }
     A.react(prev, v, G.team); A.setMusic(true);
+    noteEvents(prev, v);
     // keep only selections still in hand
     var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
     Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
@@ -401,7 +532,7 @@
       info = tributeSummary(v);
     }
 
-    var game = h('div', { class: 'screen', id: 'game' }, [
+    var game = h('div', { class: 'screen' + (big() ? ' bigcards' : ''), id: 'game' }, [
       h('div', { class: 'score' }, [
         h('div', { class: 'team us' + (v.levelTeam === myTeam ? ' declarer' : ''), title: 'Your team level' }, ['Us ', h('b', { text: G.rankName(v.levels[myTeam]) })]),
         h('div', { class: 'team them' + (v.levelTeam !== myTeam ? ' declarer' : ''), title: 'Opponents level' }, ['Them ', h('b', { text: G.rankName(v.levels[1 - myTeam]) })]),
@@ -413,12 +544,12 @@
         seatEl(top, 'top', W * 0.8),
         h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
         h('div', { class: 'mine' }, [
-          playedEl(v.lastAct[me], v.trick && v.trick.last && v.trick.last.seat === me, W * 0.8),
-          h('div', { class: 'status' + (you ? ' you' : ''), id: 'status', text: status, 'aria-live': 'polite' })
+          playedEl(v.lastAct[me], v.trick && v.trick.last && v.trick.last.seat === me, W * 0.8, me, 'bottom'),
+          h('div', { class: 'status' + (you ? ' you' : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
         ])
       ]),
       h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
-      h('div', { class: 'handwrap' }, [handEl(W, ret)]),
+      h('div', { class: 'handwrap' + (myTurn || ret ? ' myturn' : '') }, [handEl(W, ret)]),
       ret ? h('div', { class: 'actions' }, [
         h('span'), h('span'),
         h('button', { class: 'btn primary', id: 'btn-return', text: 'Return card', disabled: sel.length === 1 ? null : '', onclick: function () { ctrl.act({ type: 'return', card: sel[0].id }); selected = {}; } })
@@ -428,7 +559,7 @@
         h('button', { class: 'btn primary', id: 'btn-play', text: 'Play', disabled: myTurn && legal.length ? null : '', onclick: function () { doPlay(sel, legal); } })
       ])
     ]);
-    var ov = [].slice.call(app.querySelectorAll('.overlay, .toast'));
+    var ov = [].slice.call(app.querySelectorAll('.overlay, .toast, .fxlayer'));
     app.replaceChildren.apply(app, [game].concat(ov));
   }
 
@@ -441,8 +572,9 @@
       if (keyOf[k] == null) { keyOf[k] = cols.length; cols.push([]); }
       cols[keyOf[k]].push(c);
     });
-    var wrapH = window.innerHeight <= 640 ? 200 : 236;
-    var cw = 46, ch = 64, n = cols.length;
+    var wrapH = window.innerHeight <= 640 ? 200 : big() ? 262 : 236;
+    var cw = big() ? 52 : 46, ch = big() ? 74 : 64, n = cols.length;
+    var dealing = fx.dealAt && since(fx.dealAt) < 1600 ? fx.dealAt : 0, k = 0;
     var stepX = n > 1 ? Math.min(cw + 3, (W - cw) / (n - 1)) : 0;
     var x0 = (W - (stepX * (n - 1) + cw)) / 2;
     var maxLen = cols.reduce(function (m, c) { return Math.max(m, c.length); }, 1);
@@ -458,6 +590,7 @@
         e.dataset.id = c.id;
         e.setAttribute('role', 'button'); e.tabIndex = 0;
         if (selected[c.id]) e.classList.add('sel');
+        if (dealing) { e.classList.add('dealt'); e.style.animationDelay = animDelay(dealing, (k++) * 28); }
         if (options && options.indexOf(c) < 0) e.classList.add('dim');
         // mark the tribute card you just received until you have given the return tribute
         if (ret && ret.card && ret.card.id === c.id) { e.classList.add('tribute'); e.appendChild(h('span', { class: 'gong', text: '贡' })); e.setAttribute('aria-label', G.cardName(c) + ', tribute card received'); }
@@ -505,21 +638,73 @@
   }
   function closeOverlay() { var o = app.querySelector('.overlay'); if (o) o.remove(); }
 
+  // Both teams' climb from 2 to A. The team that just moved slides from its old level to the new one.
+  var TRACK = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14];
+  function levelTrack(v, r) {
+    var myTeam = G.team(v.seat);
+    return h('div', { class: 'track' }, [myTeam, 1 - myTeam].map(function (t) {
+      var now = v.levels[t], from = t === r.winnerTeam && !r.gameOver ? now - r.up : now;
+      var row = h('div', { class: 'trackrow t' + (t === myTeam ? 0 : 1) }, [h('span', { class: 'who', text: t === myTeam ? 'Us' : 'Them' })]);
+      var pips = h('div', { class: 'pips' });
+      TRACK.forEach(function (lv, i) {
+        var cls = 'pip' + (lv <= from ? ' on' : lv <= now ? ' on rise' : '') + (lv === now ? ' here' : '') + (lv === 14 ? ' goal' : '');
+        var e = h('span', { class: cls, text: lv === now || lv === 14 ? G.rankName(lv) : '' });
+        if (lv > from && lv <= now) e.style.animationDelay = (350 + (lv - from) * 220) + 'ms';
+        pips.appendChild(e);
+      });
+      row.appendChild(pips);
+      return row;
+    }));
+  }
+  function confetti(n) {
+    var colors = ['#e9b949', '#6fc3ff', '#ff9d7a', '#fbf8ef', '#7be0a6', '#c2262e'];
+    var box = h('div', { class: 'confetti', 'aria-hidden': 'true' });
+    for (var i = 0; i < n; i++) {
+      var p = h('i');
+      p.style.left = (Math.random() * 100) + '%';
+      p.style.background = colors[i % colors.length];
+      p.style.animationDelay = (Math.random() * 0.6) + 's';
+      p.style.animationDuration = (1.6 + Math.random() * 1.4) + 's';
+      p.style.setProperty('--x', (Math.random() * 120 - 60) + 'px');
+      p.style.setProperty('--r', (Math.random() * 720 - 360) + 'deg');
+      box.appendChild(p);
+    }
+    return box;
+  }
+  function recap(v, r) {
+    var st = fx.stats && fx.stats.handNo === v.handNo ? fx.stats : null;
+    if (!st) return null;
+    var bits = [];
+    bits.push(st.bombs === 0 ? 'No bombs this hand.' : st.bombs === 1 ? '1 bomb this hand.' : st.bombs + ' bombs this hand!');
+    if (st.best) bits.push('Biggest blast: ' + G.comboName(st.best.combo) + ' by ' + (st.best.seat === v.seat ? 'you' : v.seats[st.best.seat].name) + '.');
+    var most = 0, top = -1;
+    st.tricks.forEach(function (n, s) { if (n > most) { most = n; top = s; } });
+    if (most >= 3) bits.push((top === v.seat ? 'You' : v.seats[top].name) + ' took the most tricks (' + most + ').');
+    return h('p', { class: 'recap', text: bits.join(' ') });
+  }
+
   function showResult() {
     var v = view, r = v.result, myTeam = G.team(v.seat);
     if (!r) return;
     var won = r.winnerTeam === myTeam;
-    var title = r.gameOver ? (won ? 'Your team passed A. You win the match!' : 'The opponents passed A and win the match.')
-      : (won ? 'Your team wins the hand' : 'The opponents win the hand');
-    var detail = r.gameOver ? '' : (won ? 'Your team goes' : 'They go') + ' up ' + r.up + (r.up === 1 ? ' level' : ' levels') + '. Next hand is played at level ' + G.rankName(v.level) + '.';
+    var double = r.order.length > 1 && G.team(r.order[1]) === r.winnerTeam;
+    var title = r.gameOver ? (won ? '🏆 Your team passed A. You win the match!' : 'The opponents passed A and win the match.')
+      : won ? (double && r.up ? '🎉 Double win! Your team goes up ' + r.up : '🎉 Your team wins the hand') : (double ? 'Ouch. The opponents finish 1st and 2nd' : 'The opponents win the hand');
+    var detail = r.gameOver ? '' : r.up ? (won ? 'Your team goes' : 'They go') + ' up ' + r.up + (r.up === 1 ? ' level' : ' levels') + '. Next hand is played at level ' + G.rankName(v.level) + '.'
+      : (won ? 'Your team' : 'They') + ' now ' + (won ? 'calls' : 'call') + ' the level. Next hand is played at level ' + G.rankName(v.level) + '.';
+    if (!r.gameOver && won && v.levels[myTeam] === 14) detail += ' Now win a hand at A to take the match!';
+    else if (!r.gameOver && !won && v.levels[1 - myTeam] === 14) detail += ' They are at A. Stop them!';
     var canNext = ctrl.mode === 'local' || (room && room.you.isHost);
     overlay([
-      h('h2', { text: title }),
+      h('h2', { class: won ? 'won' : '', text: title }),
       h('ol', null, r.order.map(function (s, i) {
         var tied = i >= v.finished.length && r.order.length - v.finished.length === 2;
-        return h('li', { class: 'big' }, [v.seats[s].name + (s === v.seat ? ' (you)' : '') + (tied ? ' · still holding cards' : '') + ' ', teamTag(G.team(s), myTeam)]);
+        var nm = s === v.seat ? (v.seats[s].name === 'You' ? 'You' : v.seats[s].name + ' (you)') : v.seats[s].name;
+        return h('li', { class: 'big' }, [nm + (tied ? ' · still holding cards' : '') + ' ', teamTag(G.team(s), myTeam)]);
       })),
+      levelTrack(v, r),
       detail ? h('p', { text: detail }) : null,
+      recap(v, r),
       chatterQuote(),
       r.note ? h('p', { text: r.note }) : null,
       r.gameOver
@@ -528,6 +713,8 @@
           : h('p', { text: 'Waiting for the host to deal the next hand.' })),
       h('button', { class: 'btn small', text: 'Look at the table', onclick: function () { dismissedResult = v.handNo; closeOverlay(); showPeekBar(); } })
     ], 'result');
+    // confetti falls over the whole table once per result, not again when the result is reopened
+    if (won && fx.confettiFor !== v.handNo) { fx.confettiFor = v.handNo; app.querySelector('.overlay').prepend(confetti(r.gameOver ? 90 : double ? 60 : 36)); }
   }
   function showPeekBar() { toast('Open the menu (☰) to bring the result back.'); }
 
