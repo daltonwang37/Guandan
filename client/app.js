@@ -3,7 +3,7 @@
    online (a room on the game server, friends on their own phones). */
 (function () {
   'use strict';
-  var G = window.Guandan, B = window.GuandanBots;
+  var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
   var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0, seenTribute = 0;
@@ -114,7 +114,7 @@
   }
 
   // ---------- controllers ----------
-  function stopCtrl() { if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
+  function stopCtrl() { A.setMusic(false); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
 
   function startLocal(seats, savedJson) {
     stopCtrl();
@@ -295,6 +295,7 @@
       var changed = v.seats.filter(function (s, i) { return s.type === 'bot' && prev.seats[i] && prev.seats[i].type === 'bot' && prev.seats[i].skill !== s.skill; });
       if (changed.length) setTimeout(function () { toast(changed.map(function (s) { return s.name + ' is now ' + skillLabel(s.skill); }).join('. ') + '.'); }, 0);
     }
+    A.react(prev, v, G.team); A.setMusic(true);
     // keep only selections still in hand
     var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
     Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
@@ -366,6 +367,7 @@
         h('div', { class: 'team us' + (v.levelTeam === myTeam ? ' declarer' : ''), title: 'Your team level' }, ['Us ', h('b', { text: G.rankName(v.levels[myTeam]) })]),
         h('div', { class: 'team them' + (v.levelTeam !== myTeam ? ' declarer' : ''), title: 'Opponents level' }, ['Them ', h('b', { text: G.rankName(v.levels[1 - myTeam]) })]),
         h('div', { class: 'mid' }, ['Hand ' + v.handNo + ' · level ', h('strong', { text: lv }), h('br'), h('span', { text: 'wild ' }), h('strong', { text: lv + '♥' })]),
+        soundBtn(),
         h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
       ]),
       h('div', { class: 'table' }, [
@@ -430,6 +432,7 @@
   function toggle(c, single) {
     if (single) { var was = selected[c.id]; selected = {}; if (!was) selected[c.id] = 1; }
     else if (selected[c.id]) delete selected[c.id]; else selected[c.id] = 1;
+    A.play(selected[c.id] ? 'select' : 'deselect');
     hintIdx = -1;
     renderGame();
   }
@@ -504,6 +507,13 @@
     })));
   }
 
+  // speaker button: cycles sound and music, effects only, and off
+  function soundBtn() {
+    return h('button', { class: 'iconbtn', id: 'sound-btn', 'aria-label': A.label(), title: A.label(), text: A.icon(), onclick: function (e) {
+      A.cycle(); e.currentTarget.textContent = A.icon(); e.currentTarget.setAttribute('aria-label', A.label()); toast(A.label());
+    } });
+  }
+
   function showGameMenu() {
     var v = view;
     overlay([
@@ -513,6 +523,7 @@
       h('p', { text: 'Recent plays' }),
       h('div', null, v.log.slice(-12).reverse().map(function (l) { return h('div', { class: 'logline', text: l.msg }); })),
       h('button', { class: 'btn', text: 'How to play', onclick: showRules }),
+      h('button', { class: 'btn', id: 'sound-menu', text: A.icon() + ' ' + A.label() + ' (tap to change)', onclick: function (e) { A.cycle(); e.currentTarget.textContent = A.icon() + ' ' + A.label() + ' (tap to change)'; renderGame(); } }),
       h('button', { class: 'btn', text: ctrl.mode === 'local' ? 'Save and go to menu' : 'Leave room', onclick: function () { ctrl.leave(); } }),
       h('button', { class: 'btn primary', text: 'Back to the table', onclick: closeOverlay })
     ]);
