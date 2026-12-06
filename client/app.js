@@ -360,7 +360,7 @@
     return lines.length ? h('div', null, lines) : null;
   }
 
-  function stopCtrl() { fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
+  function stopCtrl() { clearTimeout(autoTimer); autoTimer = null; autoKey = null; autoNote = false; fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
 
   // Computer players wait a little longer after a trick is won or a bomb goes off,
   // so the moment can be seen before the next card lands.
@@ -529,7 +529,7 @@
     var bomb = act && act.type === 'play' && BOMB_TYPES[act.combo.type];
     var box = h('div', { class: 'played' + (winning ? ' win' : '') + (ghost ? ' ghost' : '') + (bomb ? ' bomb' : '') });
     if (!act) return box;
-    if (act.type === 'pass') { if (!ghost) box.appendChild(h('span', { class: 'passed', text: 'Pass' })); return box; }
+    if (act.type === 'pass') { if (!ghost) box.appendChild(h('span', { class: 'passed' + (s === view.seat && autoNote ? ' auto' : ''), text: s === view.seat && autoNote ? 'Auto pass' : 'Pass' })); return box; }
     var mw = big() ? 34 : 27;
     var row = h('div', { class: 'cards' });
     var n = act.cards.length, step = n > 1 ? Math.min(mw + 2, (maxW - mw) / (n - 1)) : 0;
@@ -597,6 +597,33 @@
     return view.tribute.gifts.find(function (g) { return g.to === view.seat && !g.returned; }) || null;
   }
   function selectedCards() { return view.hand.filter(function (c) { return selected[c.id]; }); }
+  // ---------- auto pass ----------
+  // When nothing in your hand can beat the play on the table, the game passes for you after a short
+  // pause (shown as "Auto pass"). Never when you lead. On by default; the game menu turns it off (gd.autopass=0).
+  var autoTimer = null, autoKey = null, autoNote = false;
+  function autoPassOn() { return store('gd.autopass') !== '0'; }
+  function cannotBeat(v) {
+    var cur = v.trick && v.trick.last && v.trick.last.seat !== v.seat ? v.trick.last.combo : null;
+    if (!cur) return false;
+    return !G.candidates(v.hand, v.level).some(function (c) { return G.beats(c.combo, cur); });
+  }
+  function autoPassWaiting(v) {
+    return autoPassOn() && v.phase === 'play' && v.turn === v.seat && v.hand.length > 0 && cannotBeat(v);
+  }
+  function checkAutoPass(v) {
+    if (v.turn === v.seat || v.lastAct[v.seat] && v.lastAct[v.seat].type !== 'pass' || !v.lastAct[v.seat]) autoNote = false;
+    if (!autoPassWaiting(v)) { clearTimeout(autoTimer); autoTimer = null; autoKey = null; return; }
+    var last = v.trick.last, key = v.handNo + ':' + last.seat + ':' + last.combo.type + ':' + last.combo.rank + ':' + v.hand.length;
+    if (key === autoKey) return;
+    clearTimeout(autoTimer); autoKey = key;
+    autoTimer = setTimeout(function () {
+      autoTimer = null;
+      if (!ctrl || !view || autoKey !== key || !autoPassWaiting(view)) return;
+      selected = {}; autoNote = true;
+      ctrl.act({ type: 'pass' });
+    }, 1300);
+  }
+
   function currentToBeat() { return view.trick && view.trick.last && view.trick.last.seat !== view.seat ? view.trick.last.combo : null; }
   function legalFor(cards) { var cur = currentToBeat(); return G.classify(cards, view.level).filter(function (c) { return G.beats(c, cur); }); }
 
@@ -620,6 +647,7 @@
     var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
     Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
     if (!prev || prev.turn !== v.turn || prev.phase !== v.phase || prev.hand.length !== v.hand.length) { hintIdx = -1; hintList = null; }
+    checkAutoPass(v);
     renderGame();
     if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
@@ -668,6 +696,7 @@
     var status, you = false;
     if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
     else if (v.phase === 'return') status = 'Waiting for the return tribute…';
+    else if (myTurn && autoPassWaiting(v)) { status = 'Nothing in your hand beats ' + G.comboName(currentToBeat()) + '. Passing for you…'; you = true; }
     else if (myTurn) { status = currentToBeat() ? 'Your turn. Beat ' + G.comboName(currentToBeat()) + ' or pass.' : 'Your lead. Play any combination.'; you = true; }
     else if (v.phase === 'play') status = v.hand.length ? v.seats[v.turn].name + ' is thinking…' : 'You are out. Watching the rest of the hand.';
     else status = '';
@@ -940,6 +969,9 @@
       h('button', { class: 'btn', id: 'sound-menu', text: A.icon() + ' ' + A.label() + ' (tap to change)', onclick: function (e) { A.cycle(); e.currentTarget.textContent = A.icon() + ' ' + A.label() + ' (tap to change)'; renderGame(); } }),
       h('button', { class: 'btn', id: 'btn-suits', text: 'Suit colours: ' + (fourColor() ? 'four (♦ blue, ♣ green)' : 'two (red and black)'), onclick: function () {
         store('gd.twocolor', fourColor() ? '1' : null); renderGame(); showGameMenu();
+      } }),
+      h('button', { class: 'btn', id: 'btn-autopass', text: 'Auto pass when you can\'t beat the play: ' + (autoPassOn() ? 'on' : 'off'), onclick: function () {
+        store('gd.autopass', autoPassOn() ? '0' : null); checkAutoPass(view); renderGame(); showGameMenu();
       } }),
       h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
         store('gd.quiet', chatterOn() ? '1' : null); if (!chatterOn()) bubbles = {}; showGameMenu();
