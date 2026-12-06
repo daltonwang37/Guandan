@@ -106,6 +106,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .plate.off { opacity: 0.55; }
 .played { display: flex; min-height: 44px; align-items: center; max-width: 100%; }
 .played .passed { font-size: 13px; color: var(--ink-dim); font-style: italic; padding: 4px 8px; }
+.played .passed.auto { color: var(--ink); background: rgba(255,255,255,.12); border-radius: 10px; }
 .played.win .mini { box-shadow: 0 0 0 1.5px var(--gold), 0 2px 5px rgba(0,0,0,0.4); }
 .mine { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .status { text-align: center; font-size: 14px; min-height: 20px; color: var(--ink-dim); }
@@ -3733,7 +3734,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     ], 'talk');
   }
 
-  function stopCtrl() { fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; talkLog = []; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; groups = []; groupsKey = ''; closeOverlay(); }
+  function stopCtrl() { clearTimeout(autoTimer); autoTimer = null; autoKey = null; autoNote = false; fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; talkLog = []; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; groups = []; groupsKey = ''; closeOverlay(); }
 
   // Computer players wait a little longer after a trick is won or a bomb goes off,
   // so the moment can be seen before the next card lands.
@@ -3964,7 +3965,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var bomb = act && act.type === 'play' && BOMB_TYPES[act.combo.type];
     var box = h('div', { class: 'played' + (winning ? ' win' : '') + (ghost ? ' ghost' : '') + (bomb ? ' bomb' : '') });
     if (!act) return box;
-    if (act.type === 'pass') { if (!ghost) box.appendChild(h('span', { class: 'passed', text: 'Pass' })); return box; }
+    if (act.type === 'pass') { if (!ghost) box.appendChild(h('span', { class: 'passed' + (s === view.seat && autoNote ? ' auto' : ''), text: s === view.seat && autoNote ? 'Auto pass' : 'Pass' })); return box; }
     var mw = big() ? 34 : 27;
     var row = h('div', { class: 'cards' });
     var n = act.cards.length, step = n > 1 ? Math.min(mw + 2, (maxW - mw) / (n - 1)) : 0;
@@ -4046,6 +4047,49 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return view.tribute.gifts.find(function (g) { return g.to === view.seat && !g.returned; }) || null;
   }
   function selectedCards() { return view.hand.filter(function (c) { return selected[c.id]; }); }
+  // ---------- auto pass ----------
+  // When you can't beat the play on the table, the game passes for you after a short pause
+  // (shown as "Auto pass"). Never when you lead. Two cases:
+  // - too few cards: you hold fewer cards than any play that could beat it needs (3 cards against a
+  //   5-card straight, say). This is always on, since nothing you hold could change it.
+  // - nothing in your hand beats it: a menu switch. On by default in solo games (gd.autopass=0 turns
+  //   it off); off by default in online rooms with other people (gd.autopass.people=1 turns it on).
+  var autoTimer = null, autoKey = null, autoNote = false;
+  function autoPassKey(v) { return withPeople(v) ? 'gd.autopass.people' : 'gd.autopass'; }
+  function autoPassOn(v) { return withPeople(v) ? store('gd.autopass.people') === '1' : store('gd.autopass') !== '0'; }
+  function toBeat(v) { return v.trick && v.trick.last && v.trick.last.seat !== v.seat ? v.trick.last : null; }
+  // The fewest cards any play that beats `last` can have: a 4-card bomb beats every plain play,
+  // and every bomb has at least 4 cards.
+  function cardsNeeded(last) { return G.isBomb(last.combo) ? 4 : Math.min(4, last.cards.length); }
+  function tooFew(v) { var last = toBeat(v); return !!last && v.hand.length < cardsNeeded(last); }
+  function cannotBeat(v) {
+    var last = toBeat(v);
+    if (!last) return false;
+    return !G.candidates(v.hand, v.level).some(function (c) { return G.beats(c.combo, last.combo); });
+  }
+  function autoPassWaiting(v) {
+    if (v.phase !== 'play' || v.turn !== v.seat || !v.hand.length || !toBeat(v)) return false;
+    return tooFew(v) || autoPassOn(v) && cannotBeat(v);
+  }
+  function autoPassStatus(v) {
+    var last = toBeat(v), n = v.hand.length;
+    if (tooFew(v)) return 'You can\'t beat ' + (G.isBomb(last.combo) ? 'a bomb' : 'a ' + last.cards.length + '-card play') + ' with ' + n + (n === 1 ? ' card' : ' cards') + '. Passing for you…';
+    return 'Nothing in your hand beats ' + G.comboName(last.combo) + '. Passing for you…';
+  }
+  function checkAutoPass(v) {
+    if (v.turn === v.seat || v.lastAct[v.seat] && v.lastAct[v.seat].type !== 'pass' || !v.lastAct[v.seat]) autoNote = false;
+    if (!autoPassWaiting(v)) { clearTimeout(autoTimer); autoTimer = null; autoKey = null; return; }
+    var last = v.trick.last, key = v.handNo + ':' + last.seat + ':' + last.combo.type + ':' + last.combo.rank + ':' + v.hand.length;
+    if (key === autoKey) return;
+    clearTimeout(autoTimer); autoKey = key;
+    autoTimer = setTimeout(function () {
+      autoTimer = null;
+      if (!ctrl || !view || autoKey !== key || !autoPassWaiting(view)) return;
+      selected = {}; autoNote = true;
+      ctrl.act({ type: 'pass' });
+    }, 1300);
+  }
+
   function currentToBeat() { return view.trick && view.trick.last && view.trick.last.seat !== view.seat ? view.trick.last.combo : null; }
   function legalFor(cards) { var cur = currentToBeat(); return G.classify(cards, view.level).filter(function (c) { return G.beats(c, cur); }); }
 
@@ -4074,6 +4118,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
     Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
     if (!prev || prev.turn !== v.turn || prev.phase !== v.phase || prev.hand.length !== v.hand.length) { hintIdx = -1; hintList = null; }
+    checkAutoPass(v);
     renderGame();
     if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
@@ -4227,6 +4272,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var status, you = false, waitTeam = -1;
     if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
     else if (v.phase === 'return') status = 'Waiting for the return tribute…';
+    else if (myTurn && autoPassWaiting(v)) { status = autoPassStatus(v); you = true; }
     else if (myTurn) { status = currentToBeat() ? 'Your turn. Beat ' + G.comboName(currentToBeat()) + ' or pass.' : 'Your lead. Play any combination.'; you = true; }
     else if (v.phase === 'play') {
       // name who we are waiting for, and point at their seat
@@ -4601,6 +4647,11 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       h('button', { class: 'btn', id: 'btn-suits', text: 'Suit colours: ' + (fourColor() ? 'four (♦ blue, ♣ green)' : 'two (red and black)'), onclick: function () {
         store('gd.twocolor', fourColor() ? '1' : null); renderGame(); showGameMenu();
       } }),
+      h('button', { class: 'btn', id: 'btn-autopass', text: 'Auto pass when nothing in your hand beats the play: ' + (autoPassOn(v) ? 'on' : 'off'), onclick: function () {
+        var on = !autoPassOn(v), people = withPeople(v);
+        store(autoPassKey(v), people ? (on ? '1' : null) : (on ? null : '0')); checkAutoPass(view); renderGame(); showGameMenu();
+      } }),
+      h('p', { class: 'note', text: 'You always pass automatically when you have too few cards to beat the play.' + (withPeople(v) ? ' With other people at the table this switch starts off.' : '') }),
       h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
         store('gd.quiet', chatterOn() ? '1' : null);
         if (!chatterOn()) Object.keys(bubbles).forEach(function (s) { if (!bubbles[s].person) delete bubbles[s]; });
