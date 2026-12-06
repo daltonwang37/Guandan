@@ -249,6 +249,29 @@ console.log('tribute tests passed');
   console.log('ok - computer characters in rooms');
 }
 
+// ---- no turn timer for people who are connected ----
+{
+  const { Room, newRoomData } = require('../server/room');
+  let up = true;
+  const room = new Room(newRoomData('WXYZ'), { send() {}, online: () => up, kickOthers() {}, changed() {}, destroy() {} });
+  room.onMessage('hosttoken1', { t: 'create', name: 'Host' });
+  room.onMessage('hosttoken1', { t: 'start' });
+  assert.strictEqual(room.seatOf('hosttoken1'), 0);
+  let guard = 0;
+  // let computer players move until it is the person's turn
+  while (guard++ < 400 && !(G.pendingSeats(room.data.game).indexOf(0) >= 0 && room.data.game.phase === 'play')) {
+    room.data.deadlines.forEach((x) => { x.at = 0; }); room.onWake();
+  }
+  assert(G.pendingSeats(room.data.game).indexOf(0) >= 0, 'reached the person\'s turn');
+  assert.strictEqual(room.data.deadlines.filter((x) => x.seat === 0).length, 0, 'no deadline for a connected person');
+  room.data.deadlines.forEach((x) => { x.at = 0; }); room.onWake();
+  assert(G.pendingSeats(room.data.game).indexOf(0) >= 0, 'still their turn after any wake');
+  // once they drop off, a computer player covers the turn
+  up = false; room.onDisconnect();
+  assert.strictEqual(room.data.deadlines.filter((x) => x.seat === 0 && x.kind === 'bot').length, 1, 'dropped player is covered');
+  console.log('ok - no turn timer for people');
+}
+
 // team play: guard the partner's play, never bomb it
 {
   const table = (hands, partnerPlay) => {

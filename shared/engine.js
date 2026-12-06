@@ -292,8 +292,7 @@
   var DEFAULT_RULES = {
     doubleWinLevels: 3,        // levels gained for finishing 1st and 2nd (some tables play 4)
     returnTributeMaxRank: 10,  // highest rank allowed as return tribute (14 = any card)
-    aMaxFailures: 3,           // failed hands as declarer at A before dropping to 2 (0 = unlimited)
-    turnTimerSec: 30           // online play only
+    aMaxFailures: 3            // failed hands as declarer at A before dropping to 2 (0 = unlimited)
   };
   function team(seat) { return seat % 2; }
   function partner(seat) { return (seat + 2) % 4; }

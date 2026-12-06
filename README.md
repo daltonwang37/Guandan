@@ -7,7 +7,7 @@ Phone-first web game for the Chinese card game Guandan (掼蛋), four players in
 - `shared/characters.js` the cast of computer characters (name, personality, fixed strength, own table talk);
   `client/faces.js` draws their faces as SVG; `shared/banter.js` table talk
 - `client/` the page (menu, lobby, table); `client/audio.js` sound effects and music, synthesised with Web Audio (no audio files)
-- `server/room.js` one online room (lobby, seats, game, bots, turn timers); the server owns the game state
+- `server/room.js` one online room (lobby, seats, game, bots, cover for dropped players); the server owns the game state
 - `server/server.js` local Node server for development
 - `worker/index.js` + `wrangler.jsonc` production hosting on Cloudflare Workers, one Durable Object per room
 - `test/engine.test.js` rule tests and bot-vs-bot full matches

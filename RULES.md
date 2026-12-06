@@ -27,7 +27,7 @@ Switches live in `DEFAULT_RULES` in `shared/engine.js`.
 7. With a wild card, a same-suit run can be played as a plain straight or as a straight flush; the player picks.
 8. Tribute cards are picked automatically (highest card, never the wild); the payer does not choose the suit.
 9. Card counts are shown only at 10 or fewer.
-10. Online turn timer is 30 seconds: pass when following, lowest card when leading. `turnTimerSec`
+10. No turn timer for people: take as long as you like. A player who drops off is covered by a computer player after 8 seconds, and if the host drops off between hands the next hand deals itself after 30 seconds.
 
 ## Not built yet
 - Played-cards history view, sound, animations.

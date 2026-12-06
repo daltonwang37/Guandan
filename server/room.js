@@ -1,5 +1,5 @@
 /*
- * One online room: lobby, seats, the game, computer players and turn timers.
+ * One online room: lobby, seats, the game, computer players, and covering for players who drop off.
  * It does no networking and keeps no clocks of its own, so the same code runs in
  * the local Node server (server/server.js) and in a Cloudflare Durable Object
  * (worker/index.js). The host supplies:
@@ -69,19 +69,21 @@ class Room {
     }
   }
 
-  // After every change: tell everyone, then plan computer moves and turn timers.
+  // After every change: tell everyone, then plan computer moves (people have no turn timer).
   advance() {
     const d = this.data, g = d.game, now = Date.now();
     this.broadcast();
     d.deadlines = [];
     if (g) {
-      if (g.phase === 'handOver') d.deadlines.push({ at: now + 30000, kind: 'next' });
+      // No time limit for people: the host deals the next hand when everyone is ready.
+      // Only if the host has dropped off does the next hand deal itself after a while.
+      if (g.phase === 'handOver' && !(d.host && this.host.online(d.host))) d.deadlines.push({ at: now + 30000, kind: 'next' });
       for (const seat of G.pendingSeats(g)) {
         const s = d.seats[seat];
         if (s.type === 'bot') d.deadlines.push({ at: now + (g.phase === 'return' ? 600 : this.botDelay), kind: 'bot', seat, skill: s.skill });
         // a player who dropped off gets a short grace period, then a computer player covers the turn
         else if (!this.host.online(s.token)) d.deadlines.push({ at: now + 8000, kind: 'bot', seat, skill: 'normal' });
-        else if (g.rules.turnTimerSec) d.deadlines.push({ at: now + g.rules.turnTimerSec * 1000, kind: 'timeout', seat });
+        // a connected person has no turn timer: they can take as long as they like
       }
     }
     this.host.changed();
@@ -96,17 +98,12 @@ class Room {
     }
     if (!g) { d.deadlines = []; return this.host.changed(); }
     if (due.kind === 'next') { if (g.phase === 'handOver') this.apply(0, { type: 'next' }); }
-    else if (G.pendingSeats(g).indexOf(due.seat) >= 0) {
-      if (due.kind === 'bot' || g.phase === 'return') {
-        // a computer character plays at its own strength; a player who dropped off is covered at Normal
-        const gs = g.seats[due.seat], skill = gs.type === 'bot' ? C.skillFor(gs.char, due.skill) : (due.skill || 'normal');
-        // Bots think on the server here, so the search levels get a short time budget (see SERVER_THINK_MS).
-        const a = B.decide(g, due.seat, skill, undefined, B.SEARCH[skill] ? { budgetMs: SERVER_THINK_MS, minWorlds: 0 } : undefined);
-        if (!a || !this.apply(due.seat, a).ok) this.apply(due.seat, { type: 'pass' });
-      } else if (!this.apply(due.seat, { type: 'pass' }).ok) {
-        // turn timer ran out while leading: play the lowest card
-        this.apply(due.seat, { type: 'play', cards: [g.hands[due.seat][0].id] });
-      }
+    else if (due.kind === 'bot' && G.pendingSeats(g).indexOf(due.seat) >= 0) {
+      // a computer character plays at its own strength; a player who dropped off is covered at Normal
+      const gs = g.seats[due.seat], skill = gs.type === 'bot' ? C.skillFor(gs.char, due.skill) : (due.skill || 'normal');
+      // Bots think on the server here, so the search levels get a short time budget (see SERVER_THINK_MS).
+      const a = B.decide(g, due.seat, skill, undefined, B.SEARCH[skill] ? { budgetMs: SERVER_THINK_MS, minWorlds: 0 } : undefined);
+      if (!a || !this.apply(due.seat, a).ok) this.apply(due.seat, { type: 'pass' });
     }
     this.advance();
   }
