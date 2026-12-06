@@ -31,6 +31,11 @@
         return s;
       case 'gray-curls':
         return '<circle cx="28" cy="46" r="9" fill="' + c + '"/><circle cx="72" cy="46" r="9" fill="' + c + '"/>';
+      case 'bob':
+        return '<path d="M24 66 Q20 22 50 21 Q80 22 76 66 Q70 70 64 66 L36 66 Q30 70 24 66 Z" fill="' + c + '"/>';
+      case 'ponytail':
+        return '<path d="M66 30 Q86 34 84 58 Q83 72 76 80 Q78 62 70 44 Z" fill="' + c + '"/>' +
+          '<circle cx="70" cy="32" r="4" fill="' + shade(c, 0.35) + '"/>';
       default: return '';
     }
   }
@@ -60,6 +65,15 @@
           g += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="' + p[2] + '" fill="' + f.hairColor + '"/>';
         });
         return g;
+      case 'bob':
+        return '<path d="M27 52 Q25 24 50 23 Q75 24 73 52 Q72 40 66 36 L34 36 Q28 40 27 52 Z" fill="' + c + '"/>' +
+          '<path d="M34 36 L66 36 L66 40 Q50 37 34 40 Z" fill="' + d + '" opacity="0.5"/>';
+      case 'ponytail':
+        return '<path d="M27 48 Q25 23 50 23 Q75 23 73 48 Q70 34 50 32 Q36 32 27 48 Z" fill="' + c + '"/>' +
+          '<path d="M38 27 Q50 30 64 27" stroke="' + shade(c, 0.25) + '" stroke-width="1.4" fill="none"/>';
+      case 'swoop':
+        return '<path d="M27 50 Q23 22 50 20 Q78 20 74 44 Q72 34 66 32 Q52 44 30 44 Q28 46 27 50 Z" fill="' + c + '"/>' +
+          '<path d="M40 26 Q56 22 68 30" stroke="' + shade(c, 0.3) + '" stroke-width="2" fill="none" stroke-linecap="round"/>';
       case 'bald':
         return '<path d="M27 56 Q25 44 29 38 L31 54 Z M73 56 Q75 44 71 38 L69 54 Z" fill="' + c + '"/>' +
           '<path d="M40 30 Q50 26 58 29" stroke="#fff" stroke-width="2.4" opacity="0.35" fill="none" stroke-linecap="round"/>';
@@ -114,6 +128,22 @@
     if (has(f, 'bow')) s += '<path d="M64 26 L74 20 L74 32 Z M64 26 L54 20 L54 32 Z" fill="' + f.bow + '"/><circle cx="64" cy="26" r="2.6" fill="' + shade(f.bow, -0.2) + '"/>';
     if (has(f, 'cap')) s += '<path d="M26 40 Q26 18 50 18 Q74 18 74 40 Q62 33 50 33 Q38 33 26 40 Z" fill="' + f.cap + '"/>' +
       '<path d="M26 40 Q50 31 74 40 L78 42 Q50 34 22 42 Z" fill="' + shade(f.cap, -0.25) + '"/><circle cx="50" cy="19" r="2" fill="' + shade(f.cap, -0.3) + '"/>';
+    if (has(f, 'mustache')) s += '<path d="M40 61 Q44 56 50 59 Q56 56 60 61 Q55 60 50 61.5 Q45 60 40 61 Z" fill="' + f.hairColor + '"/>';
+    if (has(f, 'chef-hat')) s += '<path d="M30 36 Q22 26 30 18 Q34 8 44 12 Q50 4 57 11 Q67 7 70 17 Q78 25 70 36 Z" fill="#fff"/>' +
+      '<rect x="29" y="33" width="42" height="9" rx="2" fill="#f0eee8"/><path d="M42 16 Q44 24 42 32 M58 15 Q56 24 58 32" stroke="#e2ded4" stroke-width="1.4" fill="none"/>';
+    if (has(f, 'flat-cap')) s += '<path d="M26 42 Q24 22 50 21 Q74 22 75 38 Q62 32 46 34 Z" fill="' + f.cap + '"/>' +
+      '<path d="M46 34 Q64 30 80 40 Q66 43 46 39 Z" fill="' + shade(f.cap, -0.25) + '"/><circle cx="50" cy="22.5" r="1.8" fill="' + shade(f.cap, -0.3) + '"/>';
+    if (has(f, 'captain-hat')) s += '<path d="M24 36 Q26 14 50 14 Q74 14 76 36 Z" fill="' + f.cap + '"/>' +
+      '<rect x="27" y="32" width="46" height="7" fill="' + f.brim + '"/><path d="M28 39 Q50 48 72 39 L72 41 Q50 51 28 41 Z" fill="' + f.brim + '"/>' +
+      '<path d="M50 22 L52 26 L50 30 L48 26 Z M44 26 L56 26" stroke="#e3b341" stroke-width="1.6" fill="#e3b341"/>';
+    if (has(f, 'coin-clip')) s += '<circle cx="66" cy="31" r="4.2" fill="' + f.clip + '" stroke="' + shade(f.clip, -0.3) + '" stroke-width="1"/><rect x="64.6" y="29.6" width="2.8" height="2.8" fill="' + shade(f.clip, -0.3) + '"/>';
+    if (has(f, 'charm')) s += '<path d="M42 79 Q50 86 58 79" stroke="#c81d25" stroke-width="1.2" fill="none"/>' +
+      '<path d="M50 85 L54 89 L50 93 L46 89 Z" fill="#e63946" stroke="#f2c14e" stroke-width="0.9"/><path d="M48.5 93 L48 99 M50 93 L50 100 M51.5 93 L52 99" stroke="#e63946" stroke-width="1.1"/>';
+    if (has(f, 'stethoscope')) s += '<path d="M38 79 Q36 92 46 96 M62 79 Q64 92 54 96 Q50 98 46 96" stroke="#2b2f36" stroke-width="2" fill="none" stroke-linecap="round"/>' +
+      '<circle cx="50" cy="98" r="3.2" fill="#c9ced6" stroke="#2b2f36" stroke-width="1.2"/>';
+    if (has(f, 'headphones')) s += '<path d="M25 52 Q24 18 50 18 Q76 18 75 52" stroke="' + shade(f.band, -0.45) + '" stroke-width="4.5" fill="none" stroke-linecap="round"/>' +
+      '<rect x="20" y="46" width="11" height="17" rx="5" fill="' + f.band + '"/><rect x="69" y="46" width="11" height="17" rx="5" fill="' + f.band + '"/>' +
+      '<rect x="22.5" y="49" width="4" height="11" rx="2" fill="' + shade(f.band, -0.3) + '"/><rect x="73.5" y="49" width="4" height="11" rx="2" fill="' + shade(f.band, -0.3) + '"/>';
     if (has(f, 'headband')) s += '<path d="M27.5 40 Q50 30 72.5 40 L72 45 Q50 35 28 45 Z" fill="' + f.band + '"/>';
     return s;
   }

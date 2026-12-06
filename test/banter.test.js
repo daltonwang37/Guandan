@@ -65,7 +65,9 @@ assert.strictEqual(C.skillFor(C.CAST[0].id), B.SKILLS[0]);
 assert.strictEqual(C.skillFor(C.CAST[C.CAST.length - 1].id), B.SKILLS[B.SKILLS.length - 1]);
 assert.strictEqual(C.skillFor('nobody', 'hard'), 'hard', 'old saved seats keep their level');
 assert.strictEqual(new Set(C.pick(3)).size, 3);
-assert.strictEqual(C.pick(8, C.pick(5)).length, 3);
+assert.strictEqual(C.pick(C.CAST.length, C.pick(5)).length, C.CAST.length - 5);
+assert(C.CAST.length >= 14, 'the full cast is here');
+assert.strictEqual(new Set(C.CAST.map((c) => c.id)).size, C.CAST.length, 'ids are unique');
 
 // characters greet and talk in their own voice in a game
 {
