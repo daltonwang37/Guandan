@@ -3456,8 +3456,10 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         }
         quiet = false;
       };
+      var sock = ws;
       ws.onclose = function () {
-        if (closed) return;
+        if (closed || sock !== ws) return; // an older socket, already replaced
+        if (document.hidden) return; // in the background: rejoin when the page comes back (see resume)
         if (retries++ < 8 && room) setTimeout(function () { connect({ t: 'join', code: room.code, name: store('gd.name') || 'You' }); }, 600 * retries);
         else { showMenu(); toast('Lost the connection to the game server.'); }
       };
@@ -3469,6 +3471,11 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       canSetSkill: function () { return !!(room && room.you && room.you.isHost); },
       setChar: function (seat, id) { send({ t: 'setChar', seat: seat, char: id }); },
       stop: function () { closed = true; try { ws.close(); } catch (e) {} },
+      // back from the background: phones often drop the socket, so rejoin straight away
+      resume: function () {
+        if (closed || !room || (ws && ws.readyState <= 1)) return;
+        retries = 0; connect({ t: 'join', code: room.code, name: store('gd.name') || 'You' });
+      },
       leave: function () { send({ t: 'leave' }); store('gd.room', null); setTimeout(showMenu, 50); },
       restart: function () { send({ t: 'restart' }); }
     };
@@ -4090,6 +4097,30 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   }
 
   window.addEventListener('resize', function () { if (view) renderGame(); });
+
+  // ---------- minimized or switched away ----------
+  // While the page is hidden nothing on the table may act for the player, and the
+  // first moment back is guarded too: taps and key presses that were queued while
+  // the app was in the background (or the tap that brought it back) are dropped.
+  var shownAt = 0, GUARD_MS = 700;
+  function inputBlocked() { return document.hidden || Date.now() - shownAt < GUARD_MS; }
+  function guard(e) {
+    if (!inputBlocked() || !view) return;
+    var t = e.target;
+    if (t && t.closest && t.closest('#app')) { e.preventDefault(); e.stopPropagation(); }
+  }
+  ['click', 'keydown', 'touchstart', 'pointerdown'].forEach(function (k) { document.addEventListener(k, guard, true); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) {
+      // a focused Pass or Play button would otherwise answer Enter or Space later
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      if (pinch) endPinch();
+    } else {
+      shownAt = Date.now();
+      if (ctrl && ctrl.resume) ctrl.resume();
+    }
+  });
+  window.addEventListener('pagehide', function () { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); });
   showMenu();
 })();
 

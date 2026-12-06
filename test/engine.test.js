@@ -271,7 +271,10 @@ console.log('tribute tests passed');
   assert(G.pendingSeats(room.data.game).indexOf(0) >= 0, 'still their turn after any wake');
   // once they drop off, a computer player covers the turn
   up = false; room.onDisconnect();
-  assert.strictEqual(room.data.deadlines.filter((x) => x.seat === 0 && x.kind === 'bot').length, 1, 'dropped player is covered');
+  const cover = room.data.deadlines.filter((x) => x.seat === 0 && x.kind === 'bot');
+  assert.strictEqual(cover.length, 1, 'dropped player is covered');
+  // a phone in the background drops its connection: wait minutes, not seconds, before playing for them
+  assert(cover[0].at - Date.now() >= 2.5 * 60 * 1000, 'the table waits a few minutes before covering');
   console.log('ok - no turn timer for people');
 }
 

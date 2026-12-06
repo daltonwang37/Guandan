@@ -15,6 +15,8 @@ const B = require('../shared/bots');
 const T = require('../shared/banter');
 const C = require('../shared/characters');
 
+// how long the table waits on a player who is away before a computer plays their turn
+const AWAY_COVER_MS = 3 * 60 * 1000;
 const BOT_NAMES = ['Bao', 'Mei', 'Lin', 'Jun'];
 const IDLE_MS = 6 * 3600e3;
 
@@ -81,8 +83,9 @@ class Room {
       for (const seat of G.pendingSeats(g)) {
         const s = d.seats[seat];
         if (s.type === 'bot') d.deadlines.push({ at: now + (g.phase === 'return' ? 3200 : G.tributePause(g) ? Math.max(4200, this.botDelay) : this.botDelay), kind: 'bot', seat, skill: s.skill });
-        // a player who dropped off gets a short grace period, then a computer player covers the turn
-        else if (!this.host.online(s.token)) d.deadlines.push({ at: now + 8000, kind: 'bot', seat, skill: 'normal' });
+        // A player who dropped off (often just a phone that went to the background) is waited for;
+        // only after AWAY_COVER_MS does a computer player cover the turn, so the table never sticks forever.
+        else if (!this.host.online(s.token)) d.deadlines.push({ at: now + AWAY_COVER_MS, kind: 'bot', seat, skill: 'normal' });
         // a connected person has no turn timer: they can take as long as they like
       }
     }
