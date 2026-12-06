@@ -325,6 +325,14 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .tribrow .mini { flex: none; }
 .tribrow .who { flex: 1; min-width: 0; }
 .tribrow .mini.blank { color: var(--ink-dim); background: rgba(0,0,0,0.25); border: 1.5px dashed rgba(255,255,255,0.3); }
+/* tribute and return cards a little bigger than played cards so they stand out */
+.played.trib .cards { padding: 6px 6px 2px; }
+.played.trib .mini { width: 34px; height: 48px; font-size: 16px; }
+#game.bigcards .played.trib .mini { width: 40px; height: 56px; font-size: 18px; }
+.played.trib .mini .s { font-size: 16px; }
+.played.trib .retcard.tribpop { animation: pop-in 0.5s ease-out both, ret-glow 1.6s ease-in-out 0.5s 3; }
+@keyframes ret-glow { 50% { box-shadow: 0 0 0 3px #7fd1ff, 0 0 22px rgba(127, 209, 255, 0.95); } }
+.played.trib .tribpop { animation: pop-in 0.5s ease-out both; }
 
 </style>
 <div id="app"></div>
@@ -3556,6 +3564,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     renderGame();
     if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
+    // announce every return tribute to the whole table
+    if (v.tribute && !v.tribute.anti && prev && prev.handNo === v.handNo && prev.tribute) {
+      var news = v.tribute.gifts.filter(function (g, i) { return g.returned && !(prev.tribute.gifts[i] || {}).returned; });
+      if (news.length) setTimeout(function () {
+        toast(news.map(function (g) { return '还 ' + (g.to === v.seat ? 'You' : v.seats[g.to].name) + ' returned ' + G.cardName(g.returned) + ' to ' + toName(g.from); }).join(' · '));
+      }, 0);
+    }
     // announce an anti-tribute once per hand, to every player
     if (v.tribute && v.tribute.anti && v.fresh && seenTribute !== v.handNo) {
       seenTribute = v.handNo;
@@ -3581,7 +3596,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   function tribCardEl(c, mark, cls) {
     var m = cardEl(c, 'mini ' + cls), t = fx.tribSeen[c.id] || (fx.tribSeen[c.id] = Date.now());
     m.appendChild(h('span', { class: 'gong', text: mark }));
-    if (since(t) < 600) { m.classList.add('tribpop'); m.style.animationDelay = animDelay(t); }
+    if (since(t) < 5300) { m.classList.add('tribpop'); m.style.animationDelay = animDelay(t) + ', ' + animDelay(t, 500); }
     return m;
   }
   function tributeSlot(s) {

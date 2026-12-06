@@ -635,6 +635,13 @@
     renderGame();
     if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
+    // announce every return tribute to the whole table
+    if (v.tribute && !v.tribute.anti && prev && prev.handNo === v.handNo && prev.tribute) {
+      var news = v.tribute.gifts.filter(function (g, i) { return g.returned && !(prev.tribute.gifts[i] || {}).returned; });
+      if (news.length) setTimeout(function () {
+        toast(news.map(function (g) { return '还 ' + (g.to === v.seat ? 'You' : v.seats[g.to].name) + ' returned ' + G.cardName(g.returned) + ' to ' + toName(g.from); }).join(' · '));
+      }, 0);
+    }
     // announce an anti-tribute once per hand, to every player
     if (v.tribute && v.tribute.anti && v.fresh && seenTribute !== v.handNo) {
       seenTribute = v.handNo;
@@ -660,7 +667,7 @@
   function tribCardEl(c, mark, cls) {
     var m = cardEl(c, 'mini ' + cls), t = fx.tribSeen[c.id] || (fx.tribSeen[c.id] = Date.now());
     m.appendChild(h('span', { class: 'gong', text: mark }));
-    if (since(t) < 600) { m.classList.add('tribpop'); m.style.animationDelay = animDelay(t); }
+    if (since(t) < 5300) { m.classList.add('tribpop'); m.style.animationDelay = animDelay(t) + ', ' + animDelay(t, 500); }
     return m;
   }
   function tributeSlot(s) {
