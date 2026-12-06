@@ -857,6 +857,7 @@
         ])
       ]),
       h('div', { class: 'handbar' }, [
+        v.phase === 'play' && v.counts[me] > 0 && v.counts[me] <= 7 && v.finished.indexOf(me) < 0 ? h('span', { class: 'mycnt' }, ['You ', cntEl(v.counts[me], false)]) : null,
         h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
         h('button', { class: 'zoombtn' + (zoom > 1.01 ? ' on' : ''), id: 'btn-zoom', 'aria-label': zoom > 1.01 ? 'Zoom out to see your whole hand' : 'Zoom in on your cards', text: zoom > 1.01 ? '1×' : '🔍', onclick: function () { setZoom(zoom > 1.01 ? 1 : 1.7); } })
       ]),

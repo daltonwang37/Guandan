@@ -84,10 +84,10 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .plate { display: flex; align-items: center; gap: 7px; padding: 5px 9px; border-radius: 99px; background: rgba(0,0,0,0.3); max-width: 100%; border: 1.5px solid transparent; }
 .plate .nm { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11ch; }
 .plate.t0 .nm { color: var(--us); } .plate.t1 .nm { color: var(--them); }
-.plate .cnt { font-size: 12px; font-variant-numeric: tabular-nums; background: rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px; }
-.plate .cnt.warn { background: var(--gold); color: #2b1a00; font-weight: 700; white-space: nowrap; }
-.plate .cnt.low { background: var(--danger); color: #2b0500; font-weight: 700; white-space: nowrap; }
-.plate .cnt.last { font-size: 13px; padding: 1px 7px; }
+.cnt { font-size: 12px; font-variant-numeric: tabular-nums; background: rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px; }
+.cnt.warn { background: var(--gold); color: #2b1a00; font-weight: 700; white-space: nowrap; }
+.cnt.low { background: var(--danger); color: #2b0500; font-weight: 700; white-space: nowrap; }
+.cnt.last { font-size: 13px; padding: 1px 7px; }
 .plate .place { font-size: 11px; font-weight: 700; color: var(--gold); }
 .plate.turn { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(233,185,73,0.22); }
 .plate.off { opacity: 0.55; }
@@ -255,9 +255,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .fxlayer.out .boom b { font-size: 34px; -webkit-text-stroke: 0; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,0.5); }
 .fxlayer.out.good .boom b { color: var(--us); } .fxlayer.out.bad .boom b { color: var(--them); }
 .fxlayer.out .boom { animation-duration: 1.45s; background: rgba(4,28,21,0.78); padding: 14px 18px; border-radius: 18px; max-width: 88%; }
-.plate .cnt.pulse { animation: warn 0.9s ease-in-out infinite; }
+.cnt.pulse { animation: warn 0.9s ease-in-out infinite; }
 @keyframes warn { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,107,94,0.7); } 50% { box-shadow: 0 0 0 5px rgba(255,107,94,0); } }
-@media (prefers-reduced-motion: reduce) { .plate .cnt.pulse { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .cnt.pulse { animation: none; } }
 
 /* ---- computer characters ---- */
 .face { display: inline-flex; flex: none; border-radius: 50%; line-height: 0; }
@@ -379,6 +379,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 @keyframes hand-ring { 0%, 100% { box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(233,185,73,0.4); } 50% { box-shadow: 0 0 0 3px var(--gold), 0 0 30px rgba(233,185,73,0.85); } }
 .status.wait { font-size: 15px; border: 1.5px solid currentColor; }
 @media (prefers-reduced-motion: reduce) { .handwrap.myturn { animation: none; } }
+
+/* card-count warning stays bright while the other seats fade back for the active player */
+.table.someone .plate:not(.turn) { opacity: 1; filter: none; background: rgba(0,0,0,0.18); }
+.table.someone .plate:not(.turn) > :not(.cnt) { opacity: 0.45; filter: saturate(0.5); transition: opacity 0.25s, filter 0.25s; }
+.cnt.warn, .cnt.low { box-shadow: 0 0 0 1.5px rgba(20,8,0,0.55); }
+.plate.turn .cnt.warn { background: #ffd66b; box-shadow: 0 0 0 1.5px #2b1a00; }
+.mycnt { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ink-dim); white-space: nowrap; }
 
 </style>
 <div id="app"></div>
@@ -3832,6 +3839,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         ])
       ]),
       h('div', { class: 'handbar' }, [
+        v.phase === 'play' && v.counts[me] > 0 && v.counts[me] <= 7 && v.finished.indexOf(me) < 0 ? h('span', { class: 'mycnt' }, ['You ', cntEl(v.counts[me], false)]) : null,
         h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
         h('button', { class: 'zoombtn' + (zoom > 1.01 ? ' on' : ''), id: 'btn-zoom', 'aria-label': zoom > 1.01 ? 'Zoom out to see your whole hand' : 'Zoom in on your cards', text: zoom > 1.01 ? '1×' : '🔍', onclick: function () { setZoom(zoom > 1.01 ? 1 : 1.7); } })
       ]),
