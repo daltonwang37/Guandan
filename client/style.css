@@ -291,6 +291,21 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .seatrow .who .nmrow { align-items: center; }
 .seatrow.bot .who { flex: 1 1 170px; }
 
+/* ---- whose turn: a glowing seat, a "waiting for" pill, and a "Your turn" banner online ---- */
+.plate.turn { border: 2.5px solid var(--gold); background: rgba(233,185,73,0.28); box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 18px rgba(233,185,73,0.6); animation: turn-ring 1.6s ease-in-out infinite; }
+.plate.turn .nm { color: #fff6d8; }
+.plate .turnmark { font-size: 14px; line-height: 1; margin-right: -2px; display: inline-block; animation: turn-tip 1.6s ease-in-out infinite; }
+@keyframes turn-ring { 0%, 100% { box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 12px rgba(233,185,73,0.45); } 50% { box-shadow: 0 0 0 6px rgba(233,185,73,0.18), 0 0 24px rgba(233,185,73,0.85); } }
+@keyframes turn-tip { 0%, 40% { transform: rotate(0); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
+.status.wait { align-self: center; justify-self: center; font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 99px; background: rgba(0,0,0,0.32); }
+.status.wait.t0 { color: var(--us); } .status.wait.t1 { color: var(--them); }
+.status.you { justify-self: center; align-self: center; font-size: 16px; color: #2a1e00; background: var(--gold); padding: 5px 14px; border-radius: 99px; box-shadow: 0 0 16px rgba(233,185,73,0.6); }
+.fxlayer.turnfx { align-items: flex-start; padding-top: 30vh; background: radial-gradient(70% 30% at 50% 36vh, rgba(0,0,0,0.45), transparent 80%); animation: turn-fade 1.6s ease-out both; }
+@keyframes turn-fade { 0% { opacity: 0; } 10%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.fxlayer.turnfx .boom { animation-duration: 1.6s; }
+.fxlayer.turnfx .boom b { font-size: 46px; color: #fff3c4; -webkit-text-stroke: 2px #6b4a00; text-shadow: 0 4px 0 #6b4a00, 0 0 30px rgba(233,185,73,0.95); }
+@media (prefers-reduced-motion: reduce) { .plate.turn, .plate .turnmark, .fxlayer.turnfx .boom { animation: none; } }
+
 /* Tribute face up on the table: 贡 card given, 还 card returned (seen by everyone) */
 .played.trib .mini { position: relative; overflow: visible; }
 .played.trib .tribcard { box-shadow: 0 0 0 2px #ffd34d, 0 0 12px rgba(255, 211, 77, 0.7); }
@@ -349,13 +364,14 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .tribstage .shint { text-align: center; font-size: 11.5px; color: var(--ink-dim); }
 @media (max-height: 760px) { .tribstage { gap: 4px; padding: 6px 8px; inset: -2px -4px; } .tribstage .mini.scard { width: 30px; height: 42px; font-size: 14px; } .tribstage .mini.scard .s { font-size: 14px; } .tribstage .srows { gap: 3px; } .tribstage .srow { padding: 2px 6px; } .tribstage .stitle { font-size: 13px; } .tribstage .stitle b { font-size: 17px; } .tribstage .shint.you { font-size: 13px; } }
 
-/* ---- Whose turn: a solid gold plate with a pulsing glow and a TURN tag ---- */
-.plate.turn { background: rgba(233, 185, 73, 0.28); border-color: var(--gold); border-width: 2.5px; animation: turn-glow 1.4s ease-in-out infinite; }
-.plate.turn .nm { color: #fff3c4; }
-.plate .turntag { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: #2b1a00; background: var(--gold); border-radius: 99px; padding: 2px 7px; white-space: nowrap; }
-@keyframes turn-glow { 0%, 100% { box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 10px rgba(233,185,73,0.4); } 50% { box-shadow: 0 0 0 6px rgba(233,185,73,0.18), 0 0 22px rgba(233,185,73,0.85); } }
-.status { font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .plate.turn, .tribstage { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tribstage { animation: none; } }
 .tribstage .shint.you { font-size: 14px; font-weight: 700; color: #7fd1ff; }
-/* your own turn: the status line becomes a gold pill */
-.status.you { background: var(--gold); color: #2b1a00; border-radius: 99px; padding: 5px 14px; font-size: 15px; box-shadow: 0 0 16px rgba(233,185,73,0.6); }
+/* bolder still: the active seat is bigger, everyone else fades back; on your turn, your hand gets a gold frame */
+.table.someone .plate:not(.turn) { opacity: 0.45; filter: saturate(0.5); transition: opacity 0.25s, filter 0.25s; }
+.plate.turn { transform: scale(1.14); transform-origin: center; z-index: 3; position: relative; }
+.seat.left .plate.turn { transform-origin: left center; } .seat.right .plate.turn { transform-origin: right center; }
+.plate .turntag { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 3px); font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #2a1e00; background: var(--gold); padding: 1px 7px; border-radius: 99px; white-space: nowrap; box-shadow: 0 0 10px rgba(233,185,73,0.7); }
+.handwrap.myturn { border-radius: 14px; box-shadow: 0 0 0 3px var(--gold), 0 0 22px rgba(233,185,73,0.55); animation: hand-ring 1.6s ease-in-out infinite; }
+@keyframes hand-ring { 0%, 100% { box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(233,185,73,0.4); } 50% { box-shadow: 0 0 0 3px var(--gold), 0 0 30px rgba(233,185,73,0.85); } }
+.status.wait { font-size: 15px; border: 1.5px solid currentColor; }
+@media (prefers-reduced-motion: reduce) { .handwrap.myturn { animation: none; } }

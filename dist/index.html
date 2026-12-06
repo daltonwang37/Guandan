@@ -307,6 +307,21 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .seatrow .who .nmrow { align-items: center; }
 .seatrow.bot .who { flex: 1 1 170px; }
 
+/* ---- whose turn: a glowing seat, a "waiting for" pill, and a "Your turn" banner online ---- */
+.plate.turn { border: 2.5px solid var(--gold); background: rgba(233,185,73,0.28); box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 18px rgba(233,185,73,0.6); animation: turn-ring 1.6s ease-in-out infinite; }
+.plate.turn .nm { color: #fff6d8; }
+.plate .turnmark { font-size: 14px; line-height: 1; margin-right: -2px; display: inline-block; animation: turn-tip 1.6s ease-in-out infinite; }
+@keyframes turn-ring { 0%, 100% { box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 12px rgba(233,185,73,0.45); } 50% { box-shadow: 0 0 0 6px rgba(233,185,73,0.18), 0 0 24px rgba(233,185,73,0.85); } }
+@keyframes turn-tip { 0%, 40% { transform: rotate(0); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
+.status.wait { align-self: center; justify-self: center; font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 99px; background: rgba(0,0,0,0.32); }
+.status.wait.t0 { color: var(--us); } .status.wait.t1 { color: var(--them); }
+.status.you { justify-self: center; align-self: center; font-size: 16px; color: #2a1e00; background: var(--gold); padding: 5px 14px; border-radius: 99px; box-shadow: 0 0 16px rgba(233,185,73,0.6); }
+.fxlayer.turnfx { align-items: flex-start; padding-top: 30vh; background: radial-gradient(70% 30% at 50% 36vh, rgba(0,0,0,0.45), transparent 80%); animation: turn-fade 1.6s ease-out both; }
+@keyframes turn-fade { 0% { opacity: 0; } 10%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.fxlayer.turnfx .boom { animation-duration: 1.6s; }
+.fxlayer.turnfx .boom b { font-size: 46px; color: #fff3c4; -webkit-text-stroke: 2px #6b4a00; text-shadow: 0 4px 0 #6b4a00, 0 0 30px rgba(233,185,73,0.95); }
+@media (prefers-reduced-motion: reduce) { .plate.turn, .plate .turnmark, .fxlayer.turnfx .boom { animation: none; } }
+
 /* Tribute face up on the table: 贡 card given, 还 card returned (seen by everyone) */
 .played.trib .mini { position: relative; overflow: visible; }
 .played.trib .tribcard { box-shadow: 0 0 0 2px #ffd34d, 0 0 12px rgba(255, 211, 77, 0.7); }
@@ -365,16 +380,17 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .tribstage .shint { text-align: center; font-size: 11.5px; color: var(--ink-dim); }
 @media (max-height: 760px) { .tribstage { gap: 4px; padding: 6px 8px; inset: -2px -4px; } .tribstage .mini.scard { width: 30px; height: 42px; font-size: 14px; } .tribstage .mini.scard .s { font-size: 14px; } .tribstage .srows { gap: 3px; } .tribstage .srow { padding: 2px 6px; } .tribstage .stitle { font-size: 13px; } .tribstage .stitle b { font-size: 17px; } .tribstage .shint.you { font-size: 13px; } }
 
-/* ---- Whose turn: a solid gold plate with a pulsing glow and a TURN tag ---- */
-.plate.turn { background: rgba(233, 185, 73, 0.28); border-color: var(--gold); border-width: 2.5px; animation: turn-glow 1.4s ease-in-out infinite; }
-.plate.turn .nm { color: #fff3c4; }
-.plate .turntag { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: #2b1a00; background: var(--gold); border-radius: 99px; padding: 2px 7px; white-space: nowrap; }
-@keyframes turn-glow { 0%, 100% { box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 10px rgba(233,185,73,0.4); } 50% { box-shadow: 0 0 0 6px rgba(233,185,73,0.18), 0 0 22px rgba(233,185,73,0.85); } }
-.status { font-weight: 600; }
-@media (prefers-reduced-motion: reduce) { .plate.turn, .tribstage { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tribstage { animation: none; } }
 .tribstage .shint.you { font-size: 14px; font-weight: 700; color: #7fd1ff; }
-/* your own turn: the status line becomes a gold pill */
-.status.you { background: var(--gold); color: #2b1a00; border-radius: 99px; padding: 5px 14px; font-size: 15px; box-shadow: 0 0 16px rgba(233,185,73,0.6); }
+/* bolder still: the active seat is bigger, everyone else fades back; on your turn, your hand gets a gold frame */
+.table.someone .plate:not(.turn) { opacity: 0.45; filter: saturate(0.5); transition: opacity 0.25s, filter 0.25s; }
+.plate.turn { transform: scale(1.14); transform-origin: center; z-index: 3; position: relative; }
+.seat.left .plate.turn { transform-origin: left center; } .seat.right .plate.turn { transform-origin: right center; }
+.plate .turntag { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 3px); font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #2a1e00; background: var(--gold); padding: 1px 7px; border-radius: 99px; white-space: nowrap; box-shadow: 0 0 10px rgba(233,185,73,0.7); }
+.handwrap.myturn { border-radius: 14px; box-shadow: 0 0 0 3px var(--gold), 0 0 22px rgba(233,185,73,0.55); animation: hand-ring 1.6s ease-in-out infinite; }
+@keyframes hand-ring { 0%, 100% { box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(233,185,73,0.4); } 50% { box-shadow: 0 0 0 3px var(--gold), 0 0 30px rgba(233,185,73,0.85); } }
+.status.wait { font-size: 15px; border: 1.5px solid currentColor; }
+@media (prefers-reduced-motion: reduce) { .handwrap.myturn { animation: none; } }
 
 </style>
 <div id="app"></div>
@@ -3033,7 +3049,36 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       setTimeout(function () { if (view && view.handNo === v.handNo) outFx(out, v.finished.length, v); }, app.querySelector('.fxlayer') ? 1100 : 0);
     }
     var myTurn = v.phase === 'play' && v.turn === v.seat && v.hand.length;
-    if (myTurn && !(prev && prev.phase === 'play' && prev.turn === v.seat)) fx.turnAt = now;
+    var returning = v.phase === 'return' && v.tribute && v.tribute.gifts.some(function (g) { return g.to === v.seat && !g.returned; });
+    var wasReturning = prev && prev.phase === 'return' && prev.tribute && prev.tribute.gifts.some(function (g) { return g.to === v.seat && !g.returned; });
+    if (myTurn && !(prev && prev.phase === 'play' && prev.turn === v.seat)) { fx.turnAt = now; yourTurnFx(v, false); }
+    else if (returning && !wasReturning) yourTurnFx(v, true);
+    turnTitle(myTurn || returning);
+  }
+  // With other people at the table, a turn can come round after a long wait, so make it
+  // impossible to miss: a big "Your turn" banner and a short buzz on phones that support it.
+  function withPeople(v) {
+    return ctrl && ctrl.mode === 'online' && v.seats.some(function (s, i) { return i !== v.seat && s.type === 'human'; });
+  }
+  function yourTurnFx(v, ret) {
+    if (!withPeople(v)) return;
+    try { if (A.mode() !== 'off' && navigator.vibrate) navigator.vibrate([70, 50, 70]); } catch (e) { /* not supported */ }
+    var show = function () {
+      if (!view || view.handNo !== v.handNo) return;
+      var layer = h('div', { class: 'fxlayer turnfx', 'aria-hidden': 'true' }, [
+        h('div', { class: 'boom' }, [h('b', { text: 'Your turn' }), ret ? h('span', { text: 'Pick a card to return' }) : null])
+      ]);
+      app.appendChild(layer);
+      setTimeout(function () { layer.remove(); }, 1650);
+    };
+    // let a bomb or "out" banner finish first
+    if (app.querySelector('.fxlayer')) setTimeout(show, 1200); else show();
+  }
+  // If the page is in the background when your turn comes, say so in the tab title too.
+  var baseTitle = document.title || 'Guandan';
+  function turnTitle(mine) {
+    var t = mine && view && withPeople(view) ? '\u25CF Your turn \u00B7 ' + baseTitle : baseTitle;
+    if (document.title !== t) document.title = t;
   }
   function lingerAct(s) { return fx.linger && fx.linger.until > Date.now() ? fx.linger.acts[s] : null; }
 
@@ -3547,13 +3592,15 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var myTeam = G.team(view.seat), seat = view.seats[s], cnt = view.counts[s];
     var place = view.finished.indexOf(s);
     var took = fx.linger && fx.linger.seat === s && fx.linger.until > Date.now();
-    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (view.turn === s ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') }, [
+    var turn = view.phase === 'play' && view.turn === s && place < 0;
+    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (turn ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') }, [
+      turn ? h('span', { class: 'turnmark', 'aria-hidden': 'true', text: '⏳' }) : null,
+      turn ? h('span', { class: 'turntag', text: seat.type === 'human' ? 'THEIR TURN' : 'THINKING' }) : null,
       seat.type === 'bot' ? faceEl(seat.char, big() ? 30 : 26, 'pf') : null,
       h('span', { class: 'nm', text: seat.name }),
       seat.type === 'bot' && seat.skill && !C.get(seat.char) ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
       place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
         : cntEl(cnt, s !== view.seat),
-      view.turn === s && view.phase === 'play' ? h('span', { class: 'turntag', text: s === view.seat ? 'YOUR TURN' : 'TURN' }) : null
     ]);
     return p;
   }
@@ -3753,11 +3800,17 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var ret = pendingReturn();
     var lv = G.rankName(v.level);
 
-    var status, you = false;
+    var status, you = false, waitTeam = -1;
     if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
     else if (v.phase === 'return') status = 'Waiting for the return tribute…';
     else if (myTurn) { status = currentToBeat() ? 'Your turn. Beat ' + G.comboName(currentToBeat()) + ' or pass.' : 'Your lead. Play any combination.'; you = true; }
-    else if (v.phase === 'play') status = v.hand.length ? '▶ ' + v.seats[v.turn].name + "'s turn" : 'You are out. Watching the rest of the hand.';
+    else if (v.phase === 'play') {
+      // name who we are waiting for, and point at their seat
+      var ts = v.seats[v.turn], arrow = v.turn === left ? '← ' : v.turn === right ? '→ ' : v.turn === top ? '↑ ' : '';
+      var wait = ts.type === 'human' ? 'Waiting for ' + ts.name + '…' : ts.name + ' is thinking…';
+      status = v.hand.length ? arrow + wait : 'You are out. ' + arrow + wait;
+      waitTeam = G.team(v.turn) === myTeam ? 0 : 1;
+    }
     else status = '';
 
     var sel = selectedCards(), info = '', bad = false, legal = [];
@@ -3781,13 +3834,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         soundBtn(),
         h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
       ]),
-      h('div', { class: 'table' }, [
+      h('div', { class: 'table' + (v.phase === 'play' ? ' someone' : '') }, [
         stageOn(v) ? tributeStage() : null,
         seatEl(top, 'top', W * 0.8),
         h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
         h('div', { class: 'mine' }, [
           playedEl(v.lastAct[me], v.trick && v.trick.last && v.trick.last.seat === me, W * 0.8, me, 'bottom'),
-          h('div', { class: 'status' + (you ? ' you' : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
+          h('div', { class: 'status' + (you ? ' you' : '') + (waitTeam >= 0 ? ' wait t' + waitTeam : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
         ])
       ]),
       h('div', { class: 'handbar' }, [
