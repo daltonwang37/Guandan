@@ -269,12 +269,11 @@ console.log('tribute tests passed');
   assert.strictEqual(room.data.deadlines.filter((x) => x.seat === 0).length, 0, 'no deadline for a connected person');
   room.data.deadlines.forEach((x) => { x.at = 0; }); room.onWake();
   assert(G.pendingSeats(room.data.game).indexOf(0) >= 0, 'still their turn after any wake');
-  // once they drop off, a computer player covers the turn
+  // a phone in the background drops its connection: nobody plays for them, however long they are away
   up = false; room.onDisconnect();
-  const cover = room.data.deadlines.filter((x) => x.seat === 0 && x.kind === 'bot');
-  assert.strictEqual(cover.length, 1, 'dropped player is covered');
-  // a phone in the background drops its connection: wait minutes, not seconds, before playing for them
-  assert(cover[0].at - Date.now() >= 2.5 * 60 * 1000, 'the table waits a few minutes before covering');
+  assert.strictEqual(room.data.deadlines.filter((x) => x.seat === 0).length, 0, 'no computer takeover for a dropped player');
+  room.data.deadlines.forEach((x) => { x.at = 0; }); room.onWake();
+  assert(G.pendingSeats(room.data.game).indexOf(0) >= 0, 'still their turn while they are away');
   console.log('ok - no turn timer for people');
 }
 
