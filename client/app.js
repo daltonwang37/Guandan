@@ -62,7 +62,36 @@
       setTimeout(function () { if (view && view.handNo === v.handNo) outFx(out, v.finished.length, v); }, app.querySelector('.fxlayer') ? 1100 : 0);
     }
     var myTurn = v.phase === 'play' && v.turn === v.seat && v.hand.length;
-    if (myTurn && !(prev && prev.phase === 'play' && prev.turn === v.seat)) fx.turnAt = now;
+    var returning = v.phase === 'return' && v.tribute && v.tribute.gifts.some(function (g) { return g.to === v.seat && !g.returned; });
+    var wasReturning = prev && prev.phase === 'return' && prev.tribute && prev.tribute.gifts.some(function (g) { return g.to === v.seat && !g.returned; });
+    if (myTurn && !(prev && prev.phase === 'play' && prev.turn === v.seat)) { fx.turnAt = now; yourTurnFx(v, false); }
+    else if (returning && !wasReturning) yourTurnFx(v, true);
+    turnTitle(myTurn || returning);
+  }
+  // With other people at the table, a turn can come round after a long wait, so make it
+  // impossible to miss: a big "Your turn" banner and a short buzz on phones that support it.
+  function withPeople(v) {
+    return ctrl && ctrl.mode === 'online' && v.seats.some(function (s, i) { return i !== v.seat && s.type === 'human'; });
+  }
+  function yourTurnFx(v, ret) {
+    if (!withPeople(v)) return;
+    try { if (A.mode() !== 'off' && navigator.vibrate) navigator.vibrate([70, 50, 70]); } catch (e) { /* not supported */ }
+    var show = function () {
+      if (!view || view.handNo !== v.handNo) return;
+      var layer = h('div', { class: 'fxlayer turnfx', 'aria-hidden': 'true' }, [
+        h('div', { class: 'boom' }, [h('b', { text: 'Your turn' }), ret ? h('span', { text: 'Pick a card to return' }) : null])
+      ]);
+      app.appendChild(layer);
+      setTimeout(function () { layer.remove(); }, 1650);
+    };
+    // let a bomb or "out" banner finish first
+    if (app.querySelector('.fxlayer')) setTimeout(show, 1200); else show();
+  }
+  // If the page is in the background when your turn comes, say so in the tab title too.
+  var baseTitle = document.title || 'Guandan';
+  function turnTitle(mine) {
+    var t = mine && view && withPeople(view) ? '\u25CF Your turn \u00B7 ' + baseTitle : baseTitle;
+    if (document.title !== t) document.title = t;
   }
   function lingerAct(s) { return fx.linger && fx.linger.until > Date.now() ? fx.linger.acts[s] : null; }
 
@@ -573,7 +602,9 @@
     var myTeam = G.team(view.seat), seat = view.seats[s], cnt = view.counts[s];
     var place = view.finished.indexOf(s);
     var took = fx.linger && fx.linger.seat === s && fx.linger.until > Date.now();
-    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (view.turn === s ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') }, [
+    var turn = view.phase === 'play' && view.turn === s && place < 0;
+    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (turn ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') }, [
+      turn ? h('span', { class: 'turnmark', 'aria-label': 'Their turn', text: '⏳' }) : null,
       seat.type === 'bot' ? faceEl(seat.char, big() ? 30 : 26, 'pf') : null,
       h('span', { class: 'nm', text: seat.name }),
       seat.type === 'bot' && seat.skill && !C.get(seat.char) ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
@@ -674,11 +705,17 @@
     var ret = pendingReturn();
     var lv = G.rankName(v.level);
 
-    var status, you = false;
+    var status, you = false, waitTeam = -1;
     if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
     else if (v.phase === 'return') status = 'Waiting for the return tribute…';
     else if (myTurn) { status = currentToBeat() ? 'Your turn. Beat ' + G.comboName(currentToBeat()) + ' or pass.' : 'Your lead. Play any combination.'; you = true; }
-    else if (v.phase === 'play') status = v.hand.length ? v.seats[v.turn].name + ' is thinking…' : 'You are out. Watching the rest of the hand.';
+    else if (v.phase === 'play') {
+      // name who we are waiting for, and point at their seat
+      var ts = v.seats[v.turn], arrow = v.turn === left ? '← ' : v.turn === right ? '→ ' : v.turn === top ? '↑ ' : '';
+      var wait = ts.type === 'human' ? 'Waiting for ' + ts.name + '…' : ts.name + ' is thinking…';
+      status = v.hand.length ? arrow + wait : 'You are out. ' + arrow + wait;
+      waitTeam = G.team(v.turn) === myTeam ? 0 : 1;
+    }
     else status = '';
 
     var sel = selectedCards(), info = '', bad = false, legal = [];
@@ -705,7 +742,7 @@
         h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
         h('div', { class: 'mine' }, [
           playedEl(v.lastAct[me], v.trick && v.trick.last && v.trick.last.seat === me, W * 0.8, me, 'bottom'),
-          h('div', { class: 'status' + (you ? ' you' : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
+          h('div', { class: 'status' + (you ? ' you' : '') + (waitTeam >= 0 ? ' wait t' + waitTeam : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
         ])
       ]),
       h('div', { class: 'handbar' }, [
