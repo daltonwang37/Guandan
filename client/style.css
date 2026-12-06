@@ -261,6 +261,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .meter i { width: 7px; height: 7px; border-radius: 2px; background: rgba(255,255,255,0.14); }
 .meter i.on { background: var(--gold); }
 .meter i.on.hot { background: #ff8a4c; }
+.meter i.half { background: linear-gradient(90deg, var(--gold) 50%, rgba(255,255,255,0.14) 50%); }
+.meter i.half.hot { background: linear-gradient(90deg, #ff8a4c 50%, rgba(255,255,255,0.14) 50%); }
 .nmrow { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
 .nmrow b { white-space: nowrap; }
 .nmrow .title, .title { color: var(--ink-dim); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

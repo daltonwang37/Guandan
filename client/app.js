@@ -196,7 +196,7 @@
   // Strength as a row of 10 pips, with the number for screen readers.
   function meterEl(c) {
     var n = C.strength(c), pips = [];
-    for (var i = 1; i <= 10; i++) pips.push(h('i', { class: i <= n ? 'on' + (n >= 8 ? ' hot' : '') : '' }));
+    for (var i = 1; i <= 10; i++) pips.push(h('i', { class: i <= n ? 'on' + (n >= 8 ? ' hot' : '') : i - 0.5 === n ? 'half' + (n >= 8 ? ' hot' : '') : '' }));
     return h('span', { class: 'meter', role: 'img', 'aria-label': 'Strength ' + n + ' of 10', title: 'Strength ' + n + ' of 10' }, pips);
   }
   // The cast, weakest first. Picking one calls back with its id (or 'open' when allowed).

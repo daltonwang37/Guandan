@@ -40,7 +40,28 @@
       }
     },
     {
-      id: 'marco', name: 'Marco', power: 1 / 7, title: 'All bombs, no plan',
+      id: 'bo', name: 'Chef Bo', power: 1 / 13, title: 'Cooks better than he plays',
+      bio: 'Runs the noodle shop downstairs. Every card reminds him of a recipe.', chat: 1.2,
+      face: { bg: '#ffd9a0', skin: '#e8b48f', hair: 'short', hairColor: '#3b2a20', eyes: 'happy', mouth: 'grin', extra: ['chef-hat', 'mustache', 'blush'], shirt: '#f4f1ea' },
+      lines: {
+        hello: ['Welcome, welcome! Noodles after the game! 🍜', 'Chef Bo is in the house! 👨‍🍳'],
+        bombMine: ['Order up! One spicy bomb! 🌶️', 'Too much chili? Never! 💥'],
+        bombedMe: ['Aiya, you burned my soup!', 'Hot hot hot! 🔥'],
+        beatOpp: ['Fresh out of the wok, {opp}!', 'Chef\'s special: your trick. 😋'],
+        forcedPass: ['Pass. The dough needs to rest.', 'Still simmering… pass.'],
+        partnerGood: ['Delicious, {partner}! Five stars! ⭐', 'Chef\'s kiss, {partner}! 😘'],
+        lowCards: ['Almost ready to serve! 🍽️'],
+        outFirst: ['Dinner is served! I\'m out! 🥇'],
+        oppOutFirst: ['Very tasty play, {opp}.'],
+        lastPlace: ['I left the cards on the stove too long.', 'Burnt it. Next batch will be better.'],
+        payTribute: ['Here, a free sample. 🥟'],
+        getTribute: ['Ooh, fresh ingredients! Thank you!'],
+        gameWon: ['Free noodles for my team! 🏆🍜'],
+        gameLost: ['Good game! Dessert is on me. 🍮']
+      }
+    },
+    {
+      id: 'marco', name: 'Marco', power: 2 / 13, title: 'All bombs, no plan',
       bio: 'Loud and proud. Bombs early, bombs often, regrets later.', chat: 1.4,
       face: { bg: '#ffb26b', skin: '#d9a27a', hair: 'spiky', hairColor: '#2b1d16', eyes: 'round', mouth: 'grin', extra: ['stubble'], shirt: '#2f6fd6', cap: '#d93d3d' },
       lines: {
@@ -59,7 +80,28 @@
       }
     },
     {
-      id: 'mei', name: 'Auntie Mei', power: 2 / 7, title: 'Mahjong night regular',
+      id: 'lin', name: 'Lucky Lin', power: 3 / 13, title: 'Trusts her lucky socks',
+      bio: 'Never plays without her red charm. Wins big, loses big, laughs either way.', chat: 1.2,
+      face: { bg: '#ff9b9b', skin: '#f1cba8', hair: 'bob', hairColor: '#24160f', eyes: 'round', mouth: 'smile', extra: ['coin-clip', 'charm', 'blush'], shirt: '#d62f2f', clip: '#f2c14e' },
+      lines: {
+        hello: ['Lucky socks: on. Lucky charm: on. Let\'s go! 🧧', 'I have a good feeling about this one! 🍀'],
+        bombMine: ['My charm told me to! 💥', 'Lucky number bomb! 🍀'],
+        bombedMe: ['My charm must be napping. 😴', 'Bad luck! Totally just bad luck.'],
+        beatOpp: ['Lucky me! Sorry, {opp}! 🍀', 'Told you the socks work!'],
+        forcedPass: ['Pass. Waiting for my lucky card.', 'The charm says wait.'],
+        partnerGood: ['You\'re my lucky partner, {partner}! 🍀'],
+        lowCards: ['Come on, lucky cards! 🙏'],
+        outFirst: ['Lucky, lucky, LUCKY! 🥇🧧'],
+        oppOutFirst: ['{opp}, did you borrow my socks?'],
+        lastPlace: ['I wore the wrong socks today. 🧦', 'Luck will turn. It always does!'],
+        payTribute: ['Take it. Good luck comes back around.'],
+        getTribute: ['A gift! Today IS my lucky day! 🧧'],
+        gameWon: ['The socks never lie! 🏆🍀'],
+        gameLost: ['GG! Time to wash the lucky socks. 🧦']
+      }
+    },
+    {
+      id: 'mei', name: 'Auntie Mei', power: 4 / 13, title: 'Mahjong night regular',
       bio: 'Brings snacks, remembers birthdays, forgets which cards are out.', chat: 1,
       face: { bg: '#7fd3c4', skin: '#f2cfae', hair: 'bun', hairColor: '#1d1a1a', eyes: 'happy', mouth: 'smile', extra: ['earrings', 'blush'], shirt: '#c0397b', earring: '#f4f1e8' },
       lines: {
@@ -79,7 +121,28 @@
       }
     },
     {
-      id: 'dev', name: 'Dev', power: 3 / 7, title: 'Studies the odds',
+      id: 'wei', name: 'Uncle Wei', power: 5 / 13, title: 'Has a story for every hand',
+      bio: 'Drove a taxi for thirty years. Knows every shortcut, on the road and at the table.', chat: 1.1,
+      face: { bg: '#9ad0f5', skin: '#e3b58e', hair: 'short', hairColor: '#4a423e', eyes: 'happy', mouth: 'grin', extra: ['flat-cap', 'wrinkles'], shirt: '#6f9a55', cap: '#7a6650' },
+      lines: {
+        hello: ['Did I ever tell you about 1992? Later. Deal! 🚕', 'Buckle up, everyone!'],
+        bombMine: ['Shortcut! Beep beep! 💥', 'Uncle knows a faster way. 🚕'],
+        bombedMe: ['Traffic jam! Aiya!', 'Whoa, who taught you that, {opp}?'],
+        beatOpp: ['Next stop: mine. 🚕', 'Sorry {opp}, wrong lane.'],
+        forcedPass: ['Pass. Red light.', 'I\'ll wait at this corner.'],
+        partnerGood: ['Smooth driving, {partner}! 👍', 'That reminds me of my best day, {partner}!'],
+        lowCards: ['Almost home! Meter\'s running.'],
+        outFirst: ['Arrived first! Tip appreciated. 🥇'],
+        oppOutFirst: ['Good route, {opp}. Very good route.'],
+        lastPlace: ['Took the long way. Happens to everyone.'],
+        payTribute: ['Here. Exact change. 🪙'],
+        getTribute: ['Thank you! Keep the change. 😄'],
+        gameWon: ['End of the line, folks! 🏆'],
+        gameLost: ['Good ride, everyone. Same time tomorrow?']
+      }
+    },
+    {
+      id: 'dev', name: 'Dev', power: 6 / 13, title: 'Studies the odds',
       bio: 'Reads strategy guides for fun. Very polite, a bit too careful.', chat: 0.8,
       face: { bg: '#8fb8ff', skin: '#a8714d', hair: 'short', hairColor: '#1b1410', eyes: 'round', mouth: 'small', extra: ['glasses'], shirt: '#4a4f6b', glasses: '#222' },
       lines: {
@@ -98,7 +161,7 @@
       }
     },
     {
-      id: 'rosa', name: 'Rosa', power: 4 / 7, title: 'Park bench shark',
+      id: 'rosa', name: 'Rosa', power: 7 / 13, title: 'Park bench shark',
       bio: 'Plays in the park every afternoon. Quick hands, quicker comebacks.', chat: 1.1,
       face: { bg: '#c39bf0', skin: '#c98e66', hair: 'curly', hairColor: '#3a1f17', eyes: 'sharp', mouth: 'smirk', extra: ['hoops', 'lipstick'], shirt: '#1f9e89', earring: '#f2c14e' },
       lines: {
@@ -117,7 +180,28 @@
       }
     },
     {
-      id: 'kai', name: 'Coach Kai', power: 5 / 7, title: 'Never stops coaching',
+      id: 'lou', name: 'Captain Lou', power: 8 / 13, title: 'Old sea dog',
+      bio: 'Learned the game on long voyages. Calm in a storm, loud when he wins.', chat: 1,
+      face: { bg: '#6fb7d9', skin: '#d79d76', hair: 'short', hairColor: '#ece8e0', eyes: 'sharp', mouth: 'smile', extra: ['captain-hat', 'mustache', 'brows'], shirt: '#1d3557', cap: '#f4f4f4', brim: '#1a1a1a' },
+      lines: {
+        hello: ['All hands on deck! Let\'s play! ⚓', 'Fair winds, everyone.'],
+        bombMine: ['Fire the cannons! 💥', 'Broadside! ⚓'],
+        bombedMe: ['Blimey! A direct hit!', 'Man overboard! Well aimed, {opp}.'],
+        beatOpp: ['Steady as she goes. Mine.', 'You\'re in my waters, {opp}. ⚓'],
+        forcedPass: ['Pass. Waiting for the tide.', 'Calm seas. I\'ll wait.'],
+        partnerGood: ['Fine sailing, {partner}! ⛵', 'Aye, that\'s my first mate!'],
+        lowCards: ['Land ho! 🏝️'],
+        outFirst: ['First into port! 🥇⚓'],
+        oppOutFirst: ['Good sailing, {opp}. I tip my hat.'],
+        lastPlace: ['Ran aground. Happens to the best of us.'],
+        payTribute: ['A toll for the harbor. Here.'],
+        getTribute: ['Treasure! Thank you kindly. 💰'],
+        gameWon: ['Victory at sea! 🏆⚓'],
+        gameLost: ['You sailed well. I salute you. 🫡']
+      }
+    },
+    {
+      id: 'kai', name: 'Coach Kai', power: 9 / 13, title: 'Never stops coaching',
       bio: 'Treats every hand like a championship. Loves teamwork.', chat: 1,
       face: { bg: '#8fdc8f', skin: '#6e4630', hair: 'buzz', hairColor: '#120c09', eyes: 'round', mouth: 'grin', extra: ['headband', 'whistle'], shirt: '#ffb400', band: '#e23b3b' },
       lines: {
@@ -136,7 +220,26 @@
       }
     },
     {
-      id: 'grandma', name: 'Grandma Li', power: 6 / 7, title: 'Neighborhood legend',
+      id: 'ada', name: 'Dr. Ada', power: 10 / 13, title: 'Steady hands',
+      bio: 'A surgeon who plays between shifts. Precise, calm, never wastes a card.', chat: 0.8,
+      face: { bg: '#a8e6cf', skin: '#7b4a32', hair: 'ponytail', hairColor: '#1a1210', eyes: 'sharp', mouth: 'small', extra: ['stethoscope', 'earrings'], shirt: '#3fa7a0', earring: '#e8e8e8' },
+      lines: {
+        hello: ['Hello, all. Let\'s keep this clean. 🩺', 'I have one hour. Plenty of time.'],
+        bombMine: ['Clean incision. 💥', 'That had to come out.'],
+        bombedMe: ['Hm. Unexpected complication.', 'Noted, {opp}. Steady hands.'],
+        beatOpp: ['Precise. Mine.', 'Sorry, {opp}. Doctor\'s orders.'],
+        forcedPass: ['Pass. Stable for now.', 'Observing.'],
+        partnerGood: ['Excellent work, {partner}.', 'Textbook, {partner}. 👏'],
+        lowCards: ['Closing up now.'],
+        outFirst: ['Done. On time, as usual. 🥇'],
+        oppOutFirst: ['Very good, {opp}. A clean job.'],
+        lastPlace: ['Even doctors have off days.'],
+        gameWon: ['A successful operation. 🏆'],
+        gameLost: ['Well played. I\'ll review my notes.']
+      }
+    },
+    {
+      id: 'grandma', name: 'Grandma Li', power: 11 / 13, title: 'Neighborhood legend',
       bio: 'Sweet as a mooncake. Has not lost a game since 1987.', chat: 0.9,
       face: { bg: '#ffd56b', skin: '#f3d3b9', hair: 'gray-curls', hairColor: '#d9d6d0', eyes: 'happy', mouth: 'smile', extra: ['round-glasses', 'wrinkles', 'blush'], shirt: '#8a3b8f', glasses: '#9b6a2f' },
       lines: {
@@ -152,6 +255,25 @@
         lastPlace: ['Oh, I must have dozed off.'],
         gameWon: ['That was fun, dears. Same time next week? 🏆'],
         gameLost: ['Well! You\'ve been practicing. Good for you.']
+      }
+    },
+    {
+      id: 'ace', name: 'Ace', power: 12 / 13, title: 'Online champion, age 16',
+      bio: 'Top of the online ladder. Headphones on, eyes on every card.', chat: 0.8,
+      face: { bg: '#3b3b5c', skin: '#f0c8a0', hair: 'swoop', hairColor: '#5b3fa6', eyes: 'sharp', mouth: 'smirk', extra: ['headphones'], shirt: '#ff5a36', band: '#22d3ee' },
+      lines: {
+        hello: ['gl hf 🎧', 'Ready when you are.'],
+        bombMine: ['Calculated. 💥', 'gg go next? jk. 😏'],
+        bombedMe: ['Okay, that was clean, {opp}.', 'Nice read.'],
+        beatOpp: ['Too slow, {opp}. ⚡', 'Saw that coming.'],
+        forcedPass: ['Pass. Not worth it.', 'I\'ll wait.'],
+        partnerGood: ['Big play, {partner}! 🔥', 'We\'re cracked, {partner}.'],
+        lowCards: ['Almost done. 👀'],
+        outFirst: ['First. Easy. 😎'],
+        oppOutFirst: ['Respect, {opp}. Clean game.'],
+        lastPlace: ['Lag. Definitely lag.'],
+        gameWon: ['GG WP! 🏆'],
+        gameLost: ['GG. You\'re actually good. Rematch?']
       }
     },
     {
@@ -179,8 +301,8 @@
   CAST.forEach(function (c, i) { c.rank = i; BY_ID[c.id] = c; });
 
   function get(id) { return BY_ID[id] || null; }
-  // The strength a character plays at, as 1 to 10, for display.
-  function strength(c) { return Math.round(1 + c.power * 9); }
+  // The strength a character plays at, as 1 to 10 in half steps, for display.
+  function strength(c) { return Math.round((1 + c.power * 9) * 2) / 2; }
 
   // The skill level to use for one move. `random` is optional (tests pass a fixed one).
   function skillFor(id, fallback, random) {
