@@ -248,3 +248,29 @@ console.log('tribute tests passed');
   while (room.data.game.phase === 'play' && guard++ < 400) { room.data.deadlines.forEach((x) => { x.at = 0; }); room.onWake(); }
   console.log('ok - computer characters in rooms');
 }
+
+// team play: guard the partner's play, never bomb it
+{
+  const table = (hands, partnerPlay) => {
+    const st = G.createGame({ seed: 3, seats: [0, 1, 2, 3].map(i => ({ type: 'bot', name: 'P' + i })) });
+    G.startHand(st);
+    st.phase = 'play'; st.level = 2; st.tribute = null; st.finished = [];
+    st.hands = hands.map(h => G.sortCards(H(h), 2));
+    const cards = H(partnerPlay);
+    st.trick = { leader: 2, last: { seat: 2, cards, combo: G.classify(cards, 2).pop() }, passes: 1 };
+    st.lastAct = [null, null, { type: 'play' }, { type: 'pass' }]; st.turn = 0;
+    return st;
+  };
+  const filler = '3S 3D 4C 5S 6D 7C 8S 9D 10C JS QD KC';
+  for (const skill of ['hard', 'expert', 'master']) {
+    // next opponent has one card left: cover the partner's 9 with the red joker nobody can beat
+    let st = table(['4S 6D 8C 10S QH BJ', '7H', filler, filler], '9S');
+    let a = B.decide(st, 0, skill, G.rng(1));
+    eq(a.type, 'play', skill + ' guards the partner'); eq(st.hands[0].find(c => c.id === a.cards[0]).rank, 17, skill + ' guards with the red joker');
+    // nobody is close to going out: leave the partner's pair alone, keep the bomb
+    st = table(['7S 7D 7C 7H 4S 6D 9C', filler, filler, filler], '5S 5D');
+    a = B.decide(st, 0, skill, G.rng(1));
+    eq(a.type, 'pass', skill + ' does not bomb the partner');
+  }
+}
+console.log('team play tests passed');

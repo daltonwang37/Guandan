@@ -955,6 +955,10 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
  *  master      - the same search with more deals.
  *  grandmaster - the same search with many more deals and more moves considered.
  * The search never looks at another player's cards, only at which cards are still unseen.
+ * Team play (all levels from Hard up): never bomb or grab a partner's winning play just to
+ * unload cards; cover it when the next opponent is close to going out on it; feed a partner
+ * with one or two cards left plays they can follow; when the partner has already had their
+ * chance on a trick, be the one to stop the opponent.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine'));
@@ -1297,6 +1301,31 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return cands.some(function (c) { return G.isBomb(c.combo) && G.beats(c.combo, combo); });
   }
 
+  // The partner's play stands and the next opponent is close to going out.
+  // Returns a play that covers it, or null to let the partner keep the trick.
+  function guardPlay(state, seat, cur, nonBombs, bombs, boss, after) {
+    var nx = -1, i;
+    for (i = 1; i <= 3; i++) { var q = (seat + i) % 4; if (state.hands[q].length) { nx = q; break; } }
+    if (nx < 0 || nx % 2 === seat % 2) return null;
+    var k = state.hands[nx].length, size = cur.combo.size || cur.cards.length;
+    if (k > 3 || k < size && k < 4) return null;        // cannot follow it (and too few cards for a bomb)
+    if (boss({ combo: cur.combo })) return null;        // nobody can beat the partner's play anyway
+    var bossPlays = nonBombs.filter(function (c) { return boss(c); });
+    if (bossPlays.length) {
+      bossPlays.sort(function (x, y) { return after(x) - after(y) || x.combo.rank - y.combo.rank; });
+      return bossPlays[0];
+    }
+    var goesOut = k === size;
+    if (nonBombs.length) {
+      var hi = nonBombs.slice().sort(function (x, y) { return y.combo.rank - x.combo.rank || after(x) - after(y); })[0];
+      if (hi.combo.rank > cur.combo.rank + 1 || goesOut) return hi;
+    }
+    if (goesOut && k <= 2 && bombs.length) {
+      return bombs.slice().sort(function (x, y) { return G.strength(x.combo) - G.strength(y.combo); })[0];
+    }
+    return null;
+  }
+
   function decideExpert(state, seat, random) {
     var level = state.level, hand = state.hands[seat];
     if (state.phase === 'return') {
@@ -1353,6 +1382,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         if (pc > 0 && pc <= 4) {
           if (c.cards.length <= pc && !G.isBomb(c.combo)) s -= 1.2 + (c.cards.length === pc ? 1 : 0) - c.combo.rank * 0.08;
           if (isBoss && c.cards.length <= pc) s += 1.5;
+          // one or two cards left: a play they cannot follow wastes the lead
+          if (pc <= 2 && !isBoss && c.cards.length > pc && a > 1.5) s += 1.5 + (pc === 1 ? 1 : 0);
+          if (pc <= 2 && c.cards.length <= pc && !G.isBomb(c.combo)) s -= 0.8;
         }
         return { c: c, s: s };
       });
@@ -1367,18 +1399,18 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       // Stay out of the partner's way, unless taking the trick lets us finish.
       var mine = nonBombs.filter(function (c) { return boss(c) && after(c) <= 0.8; });
       if (mine.length && pc > 2) return play(mine[0]);
-      // a long way from done: take over a weak partner play only to unload a loose group cleanly
-      if (pc >= 10 && !boss({ combo: cur.combo }) && cur.combo.rank <= 10) {
-        var clean = nonBombs.filter(function (c) { return c.wilds === 0 && c.combo.rank <= 11 && after(c) - base <= -0.9; });
-        clean.sort(function (x, y) { return after(x) - after(y) || x.combo.rank - y.combo.rank; });
-        if (clean.length) return play(clean[0]);
-      }
+      // Guard the partner's play: the next opponent is close to going out and could
+      // follow it, so cover it with a play they cannot beat (or the highest we have).
+      var guard = guardPlay(state, seat, cur, nonBombs, bombs, boss, after);
+      if (guard) return play(guard);
       return { type: 'pass' };
     }
 
     var curCount = counts[cur.seat];
     var danger = curCount <= 5 || minOpp <= 3;
     var helpPartner = pc > 0 && pc <= 3;
+    // does the partner still get a turn on this trick after us?
+    var partnerLater = pc > 0 && state.trick.passes < activeOthers(state, cur.seat) - 1;
     var opts2 = nonBombs.map(function (c) { return { c: c, d: after(c) - base, boss: boss(c) }; });
     opts2.sort(function (x, y) { return x.d - y.d || x.c.combo.rank - y.c.combo.rank; });
     if (opts2.length) {
@@ -1391,6 +1423,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         return play(hi.c);
       }
       var limit = danger || helpPartner ? 1.2 : hand.length <= 10 ? 0.4 : 0;
+      // the partner has had their chance on this trick: we are the last one who can stop it
+      if (!partnerLater) limit += 0.3;
       if (bestO.d <= limit) return play(bestO.c);
     }
     if (bombs.length) {
@@ -1541,7 +1575,20 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       }
       return best || legal[0];
     }
-    if (cur.seat === pt) return null;
+    if (cur.seat === pt) {
+      // guard the partner's play when the next opponent is close to going out
+      var nx = cNextActive(W, s);
+      if (nx < 0 || nx === pt || n[nx] > 3 || n[nx] < cur.c.n) return null;
+      var hiP = null, bm = null;
+      for (i = 0; i < legal.length; i++) {
+        c = legal[i];
+        if (c.tier) { if (!bm || c.tier * 100 + c.r < bm.tier * 100 + bm.r) bm = c; }
+        else if (!hiP || c.r > hiP.r) hiP = c;
+      }
+      if (hiP && (hiP.r > cur.c.r + 1 || n[nx] === cur.c.n)) return hiP;
+      if (bm && n[nx] === cur.c.n && n[nx] <= 2) return bm;
+      return null;
+    }
     var curCount = n[cur.seat], urgent = curCount <= 6 || minOpp <= 3, bomb = null, bomS = Infinity;
     for (i = 0; i < legal.length; i++) {
       c = legal[i];
@@ -1685,6 +1732,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return { L: W.L, h: W.h.map(function (a) { return a.slice(); }), w: W.w.slice(), n: W.n.slice(), fin: W.fin.slice(), rnd: W.rnd, turn: W.turn, last: W.last, passes: W.passes };
   }
 
+  function activeOthers(state, s) { var k = 0; for (var q = 0; q < 4; q++) if (q !== s && state.hands[q].length) k++; return k; }
+
   var now = typeof performance !== 'undefined' && performance.now ? function () { return performance.now(); } : function () { return Date.now(); };
 
   function decideSearch(state, seat, random, cfg) {
@@ -1694,6 +1743,11 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var cur = state.trick && state.trick.last && state.trick.last.seat !== seat ? state.trick.last : null;
     var legal = G.candidates(hand, level).filter(function (c) { return G.beats(c.combo, cur ? cur.combo : null); });
     if (legal.some(function (c) { return c.cards.length === hand.length; })) return base;
+    // Guarding the partner's play against an opponent who could go out on it is not up for debate.
+    if (cur && cur.seat === G.partner(seat) && base.type === 'play') {
+      var nxo = (seat + 1) % 4;
+      if (state.hands[nxo].length && state.hands[nxo].length <= cur.cards.length) return base;
+    }
     // candidate moves: the Expert choice, passing, the plays that keep the hand in best shape, and the smallest bomb
     var seen = {}, opts = [];
     function sig(c) { var x = toC(c, level); return x.t + x.r + ':' + x.take.join('.') + 'w' + x.wu; }
@@ -1711,7 +1765,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     }).sort(function (a, b) { return a.s - b.s; });
     for (var i = 0; i < scored.length && opts.length < cfg.width; i++) add(scored[i].c);
     var bombs = legal.filter(function (c) { return G.isBomb(c.combo); }).sort(function (a, b) { return G.strength(a.combo) - G.strength(b.combo); });
-    if (bombs.length && cur) add(bombs[0]);
+    // never consider bombing the partner's play (the Expert choice may still do it to guard it)
+    if (bombs.length && cur && cur.seat !== G.partner(seat)) add(bombs[0]);
     if (opts.length < 2) return base;
 
     var t0 = now(), worlds = 0;
@@ -1733,6 +1788,10 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       worlds++;
     }
     if (worlds < 3) return base;
+    // Team rules the search may not overrule: when an opponent close to going out would
+    // win the trick (everyone else has passed), keep the Expert play that stops them.
+    var lastStand = cur && base.type === 'play' && cur.seat % 2 !== seat % 2 &&
+      state.hands[cur.seat].length <= 2 && state.trick.passes >= activeOthers(state, cur.seat) - 1;
     // Leave the Hard choice only for a move that does clearly better in the same deals.
     var best = opts[0], bestV = 0;
     for (var m = 1; m < opts.length; m++) {
@@ -1740,6 +1799,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       for (var q = 0; q < worlds; q++) { var x = opts[m].vals[q] - opts[0].vals[q]; d += x; d2 += x * x; }
       var mean = d / worlds, sd = Math.sqrt(Math.max(0, d2 / worlds - mean * mean)), se = sd / Math.sqrt(worlds) + 0.02;
       var score = mean - cfg.z * se - cfg.prior;
+      if (lastStand && opts[m].pass) continue;
       if (score > bestV) { bestV = score; best = opts[m]; }
     }
     return best.pass ? { type: 'pass' } : play(best.c);

@@ -2,6 +2,10 @@
 // Plays duplicate pairs (each tier takes each side of the same deal sequence).
 const G = require('../shared/engine');
 const B = require('../shared/bots');
+// A tier written 'base:hard' plays with shared/_base_bots.js (a saved copy of the bots before a change), for before/after matches.
+let BB = null; try { BB = require('../shared/_base_bots'); } catch (e) {}
+if (BB && !process.env.TIMED) Object.keys(BB.SEARCH).forEach(k => { BB.SEARCH[k].minWorlds = BB.SEARCH[k].worlds; });
+const decide = (st, seat, k, r) => /^base:/.test(k) ? BB.decide(st, seat, k.slice(5), r) : B.decide(st, seat, k, r);
 // By default the search runs a fixed number of deals (no time limit), so results do not depend on machine speed.
 if (!process.env.TIMED) Object.keys(B.SEARCH).forEach(k => { B.SEARCH[k].minWorlds = B.SEARCH[k].worlds; });
 if (process.env.WORLDS) B.SEARCH[process.env.TIER||'master'].worlds = B.SEARCH[process.env.TIER||'master'].minWorlds = +process.env.WORLDS;
@@ -26,7 +30,7 @@ function game(seed, skills) {
     }
     const seat = G.pendingSeats(st)[0], k = st.seats[seat].skill;
     const t0 = process.hrtime.bigint();
-    const act = B.decide(st, seat, k, r);
+    const act = decide(st, seat, k, r);
     const dt = Number(process.hrtime.bigint() - t0) / 1e6;
     time[k] = (time[k] || 0) + dt; cnt[k] = (cnt[k] || 0) + 1; worst[k] = Math.max(worst[k] || 0, dt);
     const res = G.applyAction(st, seat, act);
