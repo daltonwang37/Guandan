@@ -357,3 +357,5 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .status { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .plate.turn, .tribstage { animation: none; } }
 .tribstage .shint.you { font-size: 14px; font-weight: 700; color: #7fd1ff; }
+/* your own turn: the status line becomes a gold pill */
+.status.you { background: var(--gold); color: #2b1a00; border-radius: 99px; padding: 5px 14px; font-size: 15px; box-shadow: 0 0 16px rgba(233,185,73,0.6); }
