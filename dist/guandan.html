@@ -85,7 +85,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .plate .nm { font-weight: 700; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 11ch; }
 .plate.t0 .nm { color: var(--us); } .plate.t1 .nm { color: var(--them); }
 .plate .cnt { font-size: 12px; font-variant-numeric: tabular-nums; background: rgba(255,255,255,0.14); border-radius: 6px; padding: 1px 6px; }
-.plate .cnt.low { background: var(--danger); color: #2b0500; font-weight: 700; }
+.plate .cnt.warn { background: var(--gold); color: #2b1a00; font-weight: 700; white-space: nowrap; }
+.plate .cnt.low { background: var(--danger); color: #2b0500; font-weight: 700; white-space: nowrap; }
+.plate .cnt.last { font-size: 13px; padding: 1px 7px; }
 .plate .place { font-size: 11px; font-weight: 700; color: var(--gold); }
 .plate.turn { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(233,185,73,0.22); }
 .plate.off { opacity: 0.55; }
@@ -253,9 +255,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .fxlayer.out .boom b { font-size: 34px; -webkit-text-stroke: 0; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,0.5); }
 .fxlayer.out.good .boom b { color: var(--us); } .fxlayer.out.bad .boom b { color: var(--them); }
 .fxlayer.out .boom { animation-duration: 1.45s; background: rgba(4,28,21,0.78); padding: 14px 18px; border-radius: 18px; max-width: 88%; }
-.plate .cnt.last { animation: warn 0.9s ease-in-out infinite; white-space: nowrap; }
+.plate .cnt.pulse { animation: warn 0.9s ease-in-out infinite; }
 @keyframes warn { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,107,94,0.7); } 50% { box-shadow: 0 0 0 5px rgba(255,107,94,0); } }
-@media (prefers-reduced-motion: reduce) { .plate .cnt.last { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .plate .cnt.pulse { animation: none; } }
 
 /* ---- computer characters ---- */
 .face { display: inline-flex; flex: none; border-radius: 50%; line-height: 0; }
@@ -3458,9 +3460,18 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       h('span', { class: 'nm', text: seat.name }),
       seat.type === 'bot' && seat.skill && !C.get(seat.char) ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
       place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
-        : h('span', { class: 'cnt' + (cnt != null && cnt <= 5 ? ' low' : '') + (cnt != null && cnt <= 2 && s !== view.seat ? ' last' : ''), text: cnt == null ? '10+' : cnt <= 2 && s !== view.seat ? cnt + (cnt === 1 ? ' card!' : ' cards!') : String(cnt) })
+        : cntEl(cnt, s !== view.seat)
     ]);
     return p;
+  }
+  // Card count on a seat. From 7 cards down it turns into a warning that grows more urgent:
+  // amber at 6-7, red at 3-5, and a pulsing "N cards!" at 1-2 (the pulse is only on other players).
+  function cntEl(cnt, other) {
+    if (cnt == null) return h('span', { class: 'cnt', text: '10+' });
+    if (cnt > 7) return h('span', { class: 'cnt', text: String(cnt) });
+    var tier = cnt <= 2 ? 'low last' + (other ? ' pulse' : '') : cnt <= 5 ? 'low' : 'warn';
+    var text = cnt <= 2 ? cnt + (cnt === 1 ? ' card!' : ' cards!') : cnt + ' left';
+    return h('span', { class: 'cnt ' + tier, title: cnt + (cnt === 1 ? ' card' : ' cards') + ' left', text: text });
   }
   function seatEl(s, pos, maxW) {
     var winning = view.trick && view.trick.last && view.trick.last.seat === s;

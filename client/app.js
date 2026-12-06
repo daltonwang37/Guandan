@@ -578,9 +578,18 @@
       h('span', { class: 'nm', text: seat.name }),
       seat.type === 'bot' && seat.skill && !C.get(seat.char) ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
       place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
-        : h('span', { class: 'cnt' + (cnt != null && cnt <= 5 ? ' low' : '') + (cnt != null && cnt <= 2 && s !== view.seat ? ' last' : ''), text: cnt == null ? '10+' : cnt <= 2 && s !== view.seat ? cnt + (cnt === 1 ? ' card!' : ' cards!') : String(cnt) })
+        : cntEl(cnt, s !== view.seat)
     ]);
     return p;
+  }
+  // Card count on a seat. From 7 cards down it turns into a warning that grows more urgent:
+  // amber at 6-7, red at 3-5, and a pulsing "N cards!" at 1-2 (the pulse is only on other players).
+  function cntEl(cnt, other) {
+    if (cnt == null) return h('span', { class: 'cnt', text: '10+' });
+    if (cnt > 7) return h('span', { class: 'cnt', text: String(cnt) });
+    var tier = cnt <= 2 ? 'low last' + (other ? ' pulse' : '') : cnt <= 5 ? 'low' : 'warn';
+    var text = cnt <= 2 ? cnt + (cnt === 1 ? ' card!' : ' cards!') : cnt + ' left';
+    return h('span', { class: 'cnt ' + tier, title: cnt + (cnt === 1 ? ' card' : ' cards') + ' left', text: text });
   }
   function seatEl(s, pos, maxW) {
     var winning = view.trick && view.trick.last && view.trick.last.seat === s;
