@@ -113,6 +113,80 @@
     app.appendChild(t);
     setTimeout(function () { t.remove(); }, 2600);
   }
+  // ---------- hand zoom and card colours ----------
+  // Pinch your hand with two fingers (or ctrl + scroll, or the 🔍 button) to see the cards bigger; drag to pan.
+  var ZMIN = 1, ZMAX = 2.6;
+  var zoom = Math.min(ZMAX, Math.max(ZMIN, parseFloat(store('gd.zoom')) || 1));
+  var pinch = null, pinchEnded = 0, zoomAnchor = null;
+  function fourColor() { return store('gd.twocolor') !== '1'; }
+  function clampZ(z) { z = Math.min(ZMAX, Math.max(ZMIN, z)); return z < 1.08 ? 1 : z; }
+  // Zoom to z keeping the content under the client point (x, y) where it is now.
+  function zoomAt(z, x, y, ox, oy) {
+    z = clampZ(z);
+    var sc = app.querySelector('.handscroll'), hand = sc && sc.querySelector('.hand');
+    if (sc && hand && view) {
+      var r = sc.getBoundingClientRect(), z0 = zoom;
+      var px = sc.scrollLeft + (ox == null ? x : ox) - r.left, py = sc.scrollTop + (oy == null ? y : oy) - r.top;
+      var db = (hand.offsetHeight - py) * z / z0, vy = y - r.top;
+      zoomAnchor = { l: px * z / z0 - (x - r.left), b: db + vy - sc.clientHeight };
+    }
+    zoom = z; store('gd.zoom', z === 1 ? null : z.toFixed(2));
+    if (view) renderGame();
+  }
+  function setZoom(z) {
+    var sc = app.querySelector('.handscroll');
+    if (!sc) { zoom = clampZ(z); return; }
+    var r = sc.getBoundingClientRect();
+    zoomAt(z, r.left + r.width / 2, r.bottom - 10);
+  }
+  function touchesInHand(ts) {
+    for (var i = 0; i < ts.length; i++) { var t = ts[i].target; if (!t || !t.closest || !t.closest('.handscroll')) return false; }
+    return true;
+  }
+  function dist(a, b) { return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1; }
+  function mid(a, b) { return { x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 }; }
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches.length !== 2 || pinch || !view || !touchesInHand(e.touches)) return;
+    var sc = app.querySelector('.handscroll'), hand = sc && sc.querySelector('.hand');
+    if (!hand) return;
+    e.preventDefault();
+    var r = sc.getBoundingClientRect(), m = mid(e.touches[0], e.touches[1]);
+    pinch = { d0: dist(e.touches[0], e.touches[1]), m0: m, m: m, s: 1, hand: hand, sc: sc,
+      px: sc.scrollLeft + m.x - r.left, py: sc.scrollTop + m.y - r.top };
+    sc.classList.add('pinch-clip');
+    hand.classList.add('pinching');
+    hand.style.transformOrigin = pinch.px + 'px ' + pinch.py + 'px';
+  }, { passive: false });
+  document.addEventListener('touchmove', function (e) {
+    if (!pinch) return;
+    e.preventDefault();
+    if (e.touches.length < 2) return;
+    pinch.m = mid(e.touches[0], e.touches[1]);
+    pinch.s = clampZ(zoom * dist(e.touches[0], e.touches[1]) / pinch.d0) / zoom;
+    if (zoom * dist(e.touches[0], e.touches[1]) / pinch.d0 < 1.08) pinch.s = Math.max(1 / zoom, dist(e.touches[0], e.touches[1]) / pinch.d0); // follow the fingers on the way down
+    pinch.hand.style.transform = 'translate(' + (pinch.m.x - pinch.m0.x) + 'px,' + (pinch.m.y - pinch.m0.y) + 'px) scale(' + pinch.s + ')';
+  }, { passive: false });
+  function endPinch(e) {
+    if (!pinch || (e && e.touches.length >= 2)) return;
+    var p = pinch; pinch = null; pinchEnded = Date.now();
+    p.hand.style.transform = ''; p.hand.classList.remove('pinching'); p.sc.classList.remove('pinch-clip');
+    zoomAt(zoom * p.s, p.m.x, p.m.y, p.m0.x, p.m0.y);
+  }
+  document.addEventListener('touchend', endPinch);
+  document.addEventListener('touchcancel', endPinch);
+  // iPhone Safari: keep a pinch on the hand from zooming the whole page
+  document.addEventListener('gesturestart', function (e) { if (e.target && e.target.closest && e.target.closest('.handscroll')) e.preventDefault(); });
+  // laptops: trackpad pinch and ctrl + mouse wheel arrive as wheel events with ctrlKey
+  document.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey || !view || !e.target.closest || !e.target.closest('.handscroll')) return;
+    e.preventDefault();
+    zoomAt(zoom * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+  }, { passive: false });
+  function zoomTip() {
+    if (store('gd.zoomtip') || !window.matchMedia || !window.matchMedia('(pointer: coarse)').matches) return;
+    store('gd.zoomtip', '1');
+    setTimeout(function () { toast('Tip: pinch your cards with two fingers to zoom in.'); }, 900);
+  }
   // ---------- computer characters ----------
   function faceEl(charId, size, cls) {
     var c = C.get(charId), e = h('span', { class: 'face' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' });
@@ -437,14 +511,14 @@
   function cardEl(c, cls) {
     var level = view.level, wild = G.isWild(c, level), joker = G.isJoker(c);
     var red = c.suit === 'H' || c.suit === 'D';
-    var e = h('div', { class: cls + (joker ? (c.rank === G.BJ ? ' joker-big' : ' joker-small') : (red ? ' red' : '')) + (wild ? ' wild' : '') });
+    var e = h('div', { class: cls + (joker ? (c.rank === G.BJ ? ' joker-big' : ' joker-small') : (red ? ' red' : '') + ' s-' + c.suit) + (wild ? ' wild' : '') });
     var rank = joker ? 'JK' : G.rankName(c.rank), suit = joker ? (c.rank === G.BJ ? '★' : '☆') : G.SUIT_SYMBOL[c.suit];
     if (cls === 'mini') { e.appendChild(h('span', { text: rank })); e.appendChild(h('span', { class: 's', text: suit })); }
     else {
-      e.appendChild(h('span', { class: 'corner' }, [rank, h('span', { class: 's', text: suit })]));
+      e.appendChild(h('span', { class: 'idx' + (joker ? ' jk' : '') }, [h('span', { class: 'r' + (rank === '10' ? ' ten' : ''), text: joker ? (c.rank === G.BJ ? 'BIG' : 'SML') : rank }), h('span', { class: 's', text: suit })]));
       e.appendChild(h('span', { class: 'pip', text: suit }));
       if (wild) e.appendChild(h('span', { class: 'lv', text: 'WILD' }));
-      else if (!joker && c.rank === level) e.appendChild(h('span', { class: 'lv', text: 'LEVEL' }));
+      else if (!joker && c.rank === level) e.appendChild(h('span', { class: 'lv', text: 'LV', title: 'Level card' }));
     }
     e.setAttribute('aria-label', G.cardName(c) + (wild ? ', wild' : ''));
     return e;
@@ -583,6 +657,7 @@
   }
 
   function renderGame() {
+    if (pinch) { pinch.pending = true; return; } // finish the pinch first; redraw when the fingers lift
     var v = view, me = v.seat, myTeam = G.team(me);
     var right = (me + 1) % 4, top = (me + 2) % 4, left = (me + 3) % 4;
     var W = Math.min(app.clientWidth || 375, 520) - 16;
@@ -608,7 +683,7 @@
       info = tributeSummary(v);
     }
 
-    var game = h('div', { class: 'screen' + (big() ? ' bigcards' : ''), id: 'game' }, [
+    var game = h('div', { class: 'screen' + (big() ? ' bigcards' : '') + (fourColor() ? ' four' : ''), id: 'game' }, [
       h('div', { class: 'score' }, [
         h('div', { class: 'team us' + (v.levelTeam === myTeam ? ' declarer' : ''), title: 'Your team level' }, ['Us ', h('b', { text: G.rankName(v.levels[myTeam]) })]),
         h('div', { class: 'team them' + (v.levelTeam !== myTeam ? ' declarer' : ''), title: 'Opponents level' }, ['Them ', h('b', { text: G.rankName(v.levels[1 - myTeam]) })]),
@@ -624,8 +699,11 @@
           h('div', { class: 'status' + (you ? ' you' : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
         ])
       ]),
-      h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
-      h('div', { class: 'handwrap' + (myTurn || ret ? ' myturn' : '') }, [handEl(W, ret)]),
+      h('div', { class: 'handbar' }, [
+        h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
+        h('button', { class: 'zoombtn' + (zoom > 1.01 ? ' on' : ''), id: 'btn-zoom', 'aria-label': zoom > 1.01 ? 'Zoom out to see your whole hand' : 'Zoom in on your cards', text: zoom > 1.01 ? '1×' : '🔍', onclick: function () { setZoom(zoom > 1.01 ? 1 : 1.7); } })
+      ]),
+      handWrapEl(W, ret, myTurn),
       ret ? h('div', { class: 'actions' }, [
         h('span'), h('span'),
         h('button', { class: 'btn primary', id: 'btn-return', text: 'Return card', disabled: sel.length === 1 ? null : '', onclick: function () { ctrl.act({ type: 'return', card: sel[0].id }); selected = {}; } })
@@ -636,11 +714,31 @@
       ])
     ]);
     var ov = [].slice.call(app.querySelectorAll('.overlay, .toast, .fxlayer'));
+    var oldScroll = app.querySelector('.handscroll'), keep = oldScroll && oldScroll.classList.contains('zoomed') ? { l: oldScroll.scrollLeft, b: oldScroll.scrollHeight - oldScroll.scrollTop - oldScroll.clientHeight } : null;
     app.replaceChildren.apply(app, [game].concat(ov));
+    var sc = app.querySelector('.handscroll');
+    if (sc && sc.classList.contains('zoomed')) {
+      if (zoomAnchor) { sc.scrollLeft = zoomAnchor.l; sc.scrollTop = sc.scrollHeight - sc.clientHeight - zoomAnchor.b; zoomAnchor = null; }
+      else if (keep) { sc.scrollLeft = keep.l; sc.scrollTop = sc.scrollHeight - sc.clientHeight - keep.b; }
+      else sc.scrollTop = sc.scrollHeight;
+    }
+    zoomTip();
   }
 
-  function handEl(W, ret) {
-    var v = view, level = v.level;
+  // ---------- your hand: layout, zoom ----------
+  // Height of the hand area: more of a tall phone's screen goes to your cards.
+  function handHeight() {
+    var ih = window.innerHeight || 700;
+    if (ih <= 640) return 200;
+    return Math.round(Math.max(big() ? 262 : 236, Math.min(330, ih * 0.35)));
+  }
+  function handWrapEl(W, ret, myTurn) {
+    var H = handHeight();
+    var scroller = h('div', { class: 'handscroll' + (zoom > 1.01 ? ' zoomed' : '') }, [handEl(W, H, ret)]);
+    return h('div', { class: 'handwrap' + (myTurn || ret ? ' myturn' : ''), style: 'height:' + H + 'px' }, [scroller]);
+  }
+  function handEl(W, wrapH, ret) {
+    var v = view, level = v.level, z = zoom;
     var hand = h('div', { class: 'hand', id: 'hand' });
     var cols = [], keyOf = {};
     v.hand.forEach(function (c) {
@@ -648,29 +746,37 @@
       if (keyOf[k] == null) { keyOf[k] = cols.length; cols.push([]); }
       cols[keyOf[k]].push(c);
     });
-    var wrapH = window.innerHeight <= 640 ? 200 : big() ? 262 : 236;
-    var cw = big() ? 52 : 46, ch = big() ? 74 : 64, n = cols.length;
+    // Lay the hand out to fit the screen, then scale every position and size by the zoom.
+    var small = (window.innerHeight || 700) <= 640;
+    var cw = big() ? 54 : small ? 46 : 48, ch = Math.round(cw * (small ? 1.3 : 1.42)), cs = cw / 46, n = cols.length;
     var dealing = fx.dealAt && since(fx.dealAt) < 1600 ? fx.dealAt : 0, k = 0;
     var stepX = n > 1 ? Math.min(cw + 3, (W - cw) / (n - 1)) : 0;
     var x0 = (W - (stepX * (n - 1) + cw)) / 2;
     var maxLen = cols.reduce(function (m, c) { return Math.max(m, c.length); }, 1);
-    var stepY = maxLen > 1 ? Math.min(24, (wrapH - ch - 12) / (maxLen - 1)) : 0;
+    // a full index (rank over suit) shows on every card when there is room for it
+    var stepY = maxLen > 1 ? Math.min(Math.round(42 * cs), (wrapH - ch - 14) / (maxLen - 1)) : 0;
+    var used = ch + (maxLen - 1) * stepY + 14;
+    var contentW = W * z, contentH = Math.max(wrapH, used * z);
+    hand.style.width = contentW + 'px'; hand.style.height = contentH + 'px';
+    hand.style.setProperty('--cs', String(cs * z));
     var options = ret ? G.returnOptions(v.hand, level, v.rules) : null;
     cols.forEach(function (col, ci) {
       col.forEach(function (c, ri) {
         var e = cardEl(c, 'card');
         // stack upward: first card of a column sits at the bottom, on top
-        e.style.left = (x0 + ci * stepX) + 'px';
-        e.style.top = (wrapH - ch - ri * stepY) + 'px';
+        e.style.left = ((x0 + ci * stepX) * z) + 'px';
+        e.style.top = (contentH - (ch + 2 + ri * stepY) * z) + 'px';
+        e.style.width = (cw * z) + 'px'; e.style.height = (ch * z) + 'px';
         e.style.zIndex = String(ci * 20 + (20 - ri));
         e.dataset.id = c.id;
+        var tag = ri && e.querySelector('.lv'); if (tag) tag.remove(); // LEVEL / WILD once per column, on the front card
         e.setAttribute('role', 'button'); e.tabIndex = 0;
         if (selected[c.id]) e.classList.add('sel');
         if (dealing) { e.classList.add('dealt'); e.style.animationDelay = animDelay(dealing, (k++) * 28); }
         if (options && options.indexOf(c) < 0) e.classList.add('dim');
         // mark the tribute card you just received until you have given the return tribute
         if (ret && ret.card && ret.card.id === c.id) { e.classList.add('tribute'); e.appendChild(h('span', { class: 'gong', text: '贡' })); e.setAttribute('aria-label', G.cardName(c) + ', tribute card received'); }
-        e.addEventListener('click', function () { toggle(c, !!ret); });
+        e.addEventListener('click', function () { if (Date.now() - pinchEnded < 350) return; toggle(c, !!ret); });
         e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(c, !!ret); } });
         hand.appendChild(e);
       });
@@ -832,6 +938,9 @@
       h('div', null, v.log.slice(-12).reverse().map(function (l) { return h('div', { class: 'logline', text: l.msg }); })),
       h('button', { class: 'btn', text: 'How to play', onclick: showRules }),
       h('button', { class: 'btn', id: 'sound-menu', text: A.icon() + ' ' + A.label() + ' (tap to change)', onclick: function (e) { A.cycle(); e.currentTarget.textContent = A.icon() + ' ' + A.label() + ' (tap to change)'; renderGame(); } }),
+      h('button', { class: 'btn', id: 'btn-suits', text: 'Suit colours: ' + (fourColor() ? 'four (♦ blue, ♣ green)' : 'two (red and black)'), onclick: function () {
+        store('gd.twocolor', fourColor() ? '1' : null); renderGame(); showGameMenu();
+      } }),
       h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
         store('gd.quiet', chatterOn() ? '1' : null); if (!chatterOn()) bubbles = {}; showGameMenu();
       } }),
