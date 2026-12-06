@@ -366,8 +366,8 @@
   // so the moment can be seen before the next card lands.
   function localDelay(state) {
     // after a tribute, give everyone time to see the cards face up on the table
-    if (state.phase === 'return') return 2200;
-    if (G.tributePause(state)) return 2800;
+    if (state.phase === 'return') return 3200;
+    if (G.tributePause(state)) return 4200;
     if (!state.trick) return 1350;
     var c = state.trick.last && state.trick.last.combo;
     if (c && BOMB_TYPES[c.type]) return c.type === 'bomb' && c.size < 6 ? 1300 : 1800;
@@ -581,7 +581,8 @@
       h('span', { class: 'nm', text: seat.name }),
       seat.type === 'bot' && seat.skill && !C.get(seat.char) ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
       place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
-        : cntEl(cnt, s !== view.seat)
+        : cntEl(cnt, s !== view.seat),
+      view.turn === s && view.phase === 'play' ? h('span', { class: 'turntag', text: s === view.seat ? 'YOUR TURN' : 'TURN' }) : null
     ]);
     return p;
   }
@@ -628,6 +629,10 @@
     }
     A.react(prev, v, G.team); A.setMusic(true);
     noteEvents(prev, v);
+    if (prev && prev.handNo === v.handNo && prev.phase === 'return' && v.phase !== 'return' && v.tribute && !v.tribute.anti) {
+      fx.tribDone = { hand: v.handNo, at: Date.now() };
+      setTimeout(function () { if (view && view.handNo === fx.tribDone.hand) renderGame(); }, STAGE_MS + 50);
+    }
     // keep only selections still in hand
     var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
     Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
@@ -690,11 +695,48 @@
     box.appendChild(h('span', { class: 'chip ' + (gave ? 'tribchip' : 'retchip'), text: label }));
     return box;
   }
+  // A big tribute stage in the middle of the table that every player sees: each 贡 tribute and
+  // each 还 return with large cards and who gave it to whom. It stays up through the return phase
+  // and for a few seconds after the last return (tap to hide); the seat tags stay after it.
+  var STAGE_MS = 4000;
+  function stageOn(v) {
+    if (!tributeOnTable(v) || fx.stageHidden === v.handNo) return false;
+    return v.phase === 'return' || (fx.tribDone && fx.tribDone.hand === v.handNo && since(fx.tribDone.at) < STAGE_MS);
+  }
+  function stageWho(s) {
+    var seat = view.seats[s];
+    return h('div', { class: 'sw t' + (G.team(s) === G.team(view.seat) ? 0 : 1) }, [
+      seat.type === 'bot' ? faceEl(seat.char, 24, 'pf') : null,
+      h('span', { text: s === view.seat ? 'You' : seat.name })
+    ]);
+  }
+  function tributeStage() {
+    var v = view, rows = [];
+    v.tribute.gifts.forEach(function (g) {
+      rows.push(h('div', { class: 'srow gift' }, [
+        h('span', { class: 'tag', text: '贡' }), stageWho(g.from), h('span', { class: 'arrow', text: '→' }),
+        tribCardEl(g.card, '贡', 'scard tribcard'), h('span', { class: 'arrow', text: '→' }), stageWho(g.to)
+      ]));
+      rows.push(h('div', { class: 'srow ret' + (g.returned ? '' : ' wait') }, [
+        h('span', { class: 'tag', text: '还' }), stageWho(g.to), h('span', { class: 'arrow', text: '→' }),
+        g.returned ? tribCardEl(g.returned, '还', 'scard retcard') : h('span', { class: 'mini scard blank', text: '?' }),
+        h('span', { class: 'arrow', text: '→' }), stageWho(g.from)
+      ]));
+    });
+    var done = v.phase !== 'return';
+    return h('div', { class: 'tribstage', role: 'status', 'aria-label': 'Tribute this hand', onclick: function () { fx.stageHidden = v.handNo; renderGame(); } }, [
+      h('div', { class: 'stitle' }, [h('b', { text: '贡 Tribute' }), h('span', { text: done ? ' · all returned' : ' · waiting for the return…' })]),
+      h('div', { class: 'srows' }, rows),
+      pendingReturn() ? h('div', { class: 'shint you', text: '↓ Pick a card below to return to ' + v.seats[pendingReturn().from].name })
+        : h('div', { class: 'shint', text: 'Tap to hide · 贡 button shows it again' })
+    ]);
+  }
   // The whole hand's tribute, any time during the hand, from the 贡 button.
   function showTributeInfo() {
     var v = view, t = v && v.tribute;
     if (!t) return;
     if (t.anti) return showAntiTribute();
+    if (tributeOnTable(v) && fx.stageHidden === v.handNo && v.phase === 'return') { fx.stageHidden = 0; return renderGame(); }
     var Who = function (s) { return s === v.seat ? 'You' : v.seats[s].name; };
     var rows = [];
     t.gifts.forEach(function (g) {
@@ -744,7 +786,7 @@
     if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
     else if (v.phase === 'return') status = 'Waiting for the return tribute…';
     else if (myTurn) { status = currentToBeat() ? 'Your turn. Beat ' + G.comboName(currentToBeat()) + ' or pass.' : 'Your lead. Play any combination.'; you = true; }
-    else if (v.phase === 'play') status = v.hand.length ? v.seats[v.turn].name + ' is thinking…' : 'You are out. Watching the rest of the hand.';
+    else if (v.phase === 'play') status = v.hand.length ? '▶ ' + v.seats[v.turn].name + "'s turn" : 'You are out. Watching the rest of the hand.';
     else status = '';
 
     var sel = selectedCards(), info = '', bad = false, legal = [];
@@ -769,6 +811,7 @@
         h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
       ]),
       h('div', { class: 'table' }, [
+        stageOn(v) ? tributeStage() : null,
         seatEl(top, 'top', W * 0.8),
         h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
         h('div', { class: 'mine' }, [

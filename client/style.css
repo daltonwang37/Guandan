@@ -317,3 +317,43 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .played.trib .retcard.tribpop { animation: pop-in 0.5s ease-out both, ret-glow 1.6s ease-in-out 0.5s 3; }
 @keyframes ret-glow { 50% { box-shadow: 0 0 0 3px #7fd1ff, 0 0 22px rgba(127, 209, 255, 0.95); } }
 .played.trib .tribpop { animation: pop-in 0.5s ease-out both; }
+
+/* ---- Big tribute stage over the middle of the table, seen by every player ---- */
+.table { position: relative; }
+.tribstage { position: absolute; inset: 0 -4px; z-index: 6; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 12px 10px;
+  background: #0b2a20; border: 2.5px solid #ffd34d; border-radius: 18px; box-shadow: 0 0 30px rgba(255, 211, 77, 0.35);
+  animation: pop-in 0.35s ease-out both; cursor: pointer; }
+.tribstage .stitle { text-align: center; font-size: 15px; color: var(--ink-dim); }
+.tribstage .stitle b { font-size: 24px; color: #ffd34d; letter-spacing: 0.04em; }
+.tribstage .srows { display: flex; flex-direction: column; gap: 8px; }
+.tribstage .srow { display: grid; grid-template-columns: 26px 1fr 12px auto 12px 1fr; align-items: center; gap: 4px; padding: 6px 6px; border-radius: 14px; }
+.tribstage .srow.gift { background: rgba(255, 211, 77, 0.14); }
+.tribstage .srow.ret { background: rgba(127, 209, 255, 0.14); }
+.tribstage .srow.wait { opacity: 0.75; }
+.tribstage .tag { font-size: 16px; font-weight: 800; color: #fff; background: #c8102e; border: 2px solid #ffd34d; border-radius: 10px; text-align: center; padding: 3px 0; }
+.tribstage .ret .tag { background: #1f5f8b; border-color: #7fd1ff; }
+.tribstage .arrow { font-size: 18px; font-weight: 800; color: #ffd34d; text-align: center; }
+.tribstage .ret .arrow { color: #7fd1ff; }
+.tribstage .sw { display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 700; font-size: 13.5px; }
+.tribstage .sw .pf { flex: none; }
+.tribstage .sw span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tribstage .sw.t0 { color: var(--us); } .tribstage .sw.t1 { color: var(--them); }
+.tribstage .srow .sw:last-child { justify-content: flex-end; text-align: right; }
+.tribstage .mini.scard { width: 46px; height: 64px; font-size: 20px; border-radius: 7px; position: relative; overflow: visible; }
+.tribstage .mini.scard .s { font-size: 20px; }
+.tribstage .scard.tribcard { box-shadow: 0 0 0 2.5px #ffd34d, 0 0 16px rgba(255, 211, 77, 0.8); }
+.tribstage .scard.retcard { box-shadow: 0 0 0 2.5px #7fd1ff, 0 0 16px rgba(127, 209, 255, 0.8); }
+.tribstage .scard .gong { position: absolute; right: -7px; top: -8px; background: #c8102e; color: #fff; font-family: var(--font-ui); font-size: 11px; font-weight: 800; line-height: 1; padding: 3px 4px; border-radius: 9px; border: 1.5px solid #ffd34d; }
+.tribstage .retcard .gong { background: #1f5f8b; border-color: #7fd1ff; }
+.tribstage .mini.blank { color: var(--ink-dim); background: rgba(0,0,0,0.25); border: 2px dashed rgba(127, 209, 255, 0.6); box-shadow: none; }
+.tribstage .shint { text-align: center; font-size: 11.5px; color: var(--ink-dim); }
+@media (max-height: 760px) { .tribstage { gap: 4px; padding: 6px 8px; inset: -2px -4px; } .tribstage .mini.scard { width: 30px; height: 42px; font-size: 14px; } .tribstage .mini.scard .s { font-size: 14px; } .tribstage .srows { gap: 3px; } .tribstage .srow { padding: 2px 6px; } .tribstage .stitle { font-size: 13px; } .tribstage .stitle b { font-size: 17px; } .tribstage .shint.you { font-size: 13px; } }
+
+/* ---- Whose turn: a solid gold plate with a pulsing glow and a TURN tag ---- */
+.plate.turn { background: rgba(233, 185, 73, 0.28); border-color: var(--gold); border-width: 2.5px; animation: turn-glow 1.4s ease-in-out infinite; }
+.plate.turn .nm { color: #fff3c4; }
+.plate .turntag { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: #2b1a00; background: var(--gold); border-radius: 99px; padding: 2px 7px; white-space: nowrap; }
+@keyframes turn-glow { 0%, 100% { box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 10px rgba(233,185,73,0.4); } 50% { box-shadow: 0 0 0 6px rgba(233,185,73,0.18), 0 0 22px rgba(233,185,73,0.85); } }
+.status { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .plate.turn, .tribstage { animation: none; } }
+.tribstage .shint.you { font-size: 14px; font-weight: 700; color: #7fd1ff; }

@@ -334,6 +334,46 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 @keyframes ret-glow { 50% { box-shadow: 0 0 0 3px #7fd1ff, 0 0 22px rgba(127, 209, 255, 0.95); } }
 .played.trib .tribpop { animation: pop-in 0.5s ease-out both; }
 
+/* ---- Big tribute stage over the middle of the table, seen by every player ---- */
+.table { position: relative; }
+.tribstage { position: absolute; inset: 0 -4px; z-index: 6; display: flex; flex-direction: column; justify-content: center; gap: 8px; padding: 12px 10px;
+  background: #0b2a20; border: 2.5px solid #ffd34d; border-radius: 18px; box-shadow: 0 0 30px rgba(255, 211, 77, 0.35);
+  animation: pop-in 0.35s ease-out both; cursor: pointer; }
+.tribstage .stitle { text-align: center; font-size: 15px; color: var(--ink-dim); }
+.tribstage .stitle b { font-size: 24px; color: #ffd34d; letter-spacing: 0.04em; }
+.tribstage .srows { display: flex; flex-direction: column; gap: 8px; }
+.tribstage .srow { display: grid; grid-template-columns: 26px 1fr 12px auto 12px 1fr; align-items: center; gap: 4px; padding: 6px 6px; border-radius: 14px; }
+.tribstage .srow.gift { background: rgba(255, 211, 77, 0.14); }
+.tribstage .srow.ret { background: rgba(127, 209, 255, 0.14); }
+.tribstage .srow.wait { opacity: 0.75; }
+.tribstage .tag { font-size: 16px; font-weight: 800; color: #fff; background: #c8102e; border: 2px solid #ffd34d; border-radius: 10px; text-align: center; padding: 3px 0; }
+.tribstage .ret .tag { background: #1f5f8b; border-color: #7fd1ff; }
+.tribstage .arrow { font-size: 18px; font-weight: 800; color: #ffd34d; text-align: center; }
+.tribstage .ret .arrow { color: #7fd1ff; }
+.tribstage .sw { display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 700; font-size: 13.5px; }
+.tribstage .sw .pf { flex: none; }
+.tribstage .sw span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tribstage .sw.t0 { color: var(--us); } .tribstage .sw.t1 { color: var(--them); }
+.tribstage .srow .sw:last-child { justify-content: flex-end; text-align: right; }
+.tribstage .mini.scard { width: 46px; height: 64px; font-size: 20px; border-radius: 7px; position: relative; overflow: visible; }
+.tribstage .mini.scard .s { font-size: 20px; }
+.tribstage .scard.tribcard { box-shadow: 0 0 0 2.5px #ffd34d, 0 0 16px rgba(255, 211, 77, 0.8); }
+.tribstage .scard.retcard { box-shadow: 0 0 0 2.5px #7fd1ff, 0 0 16px rgba(127, 209, 255, 0.8); }
+.tribstage .scard .gong { position: absolute; right: -7px; top: -8px; background: #c8102e; color: #fff; font-family: var(--font-ui); font-size: 11px; font-weight: 800; line-height: 1; padding: 3px 4px; border-radius: 9px; border: 1.5px solid #ffd34d; }
+.tribstage .retcard .gong { background: #1f5f8b; border-color: #7fd1ff; }
+.tribstage .mini.blank { color: var(--ink-dim); background: rgba(0,0,0,0.25); border: 2px dashed rgba(127, 209, 255, 0.6); box-shadow: none; }
+.tribstage .shint { text-align: center; font-size: 11.5px; color: var(--ink-dim); }
+@media (max-height: 760px) { .tribstage { gap: 4px; padding: 6px 8px; inset: -2px -4px; } .tribstage .mini.scard { width: 30px; height: 42px; font-size: 14px; } .tribstage .mini.scard .s { font-size: 14px; } .tribstage .srows { gap: 3px; } .tribstage .srow { padding: 2px 6px; } .tribstage .stitle { font-size: 13px; } .tribstage .stitle b { font-size: 17px; } .tribstage .shint.you { font-size: 13px; } }
+
+/* ---- Whose turn: a solid gold plate with a pulsing glow and a TURN tag ---- */
+.plate.turn { background: rgba(233, 185, 73, 0.28); border-color: var(--gold); border-width: 2.5px; animation: turn-glow 1.4s ease-in-out infinite; }
+.plate.turn .nm { color: #fff3c4; }
+.plate .turntag { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; color: #2b1a00; background: var(--gold); border-radius: 99px; padding: 2px 7px; white-space: nowrap; }
+@keyframes turn-glow { 0%, 100% { box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 10px rgba(233,185,73,0.4); } 50% { box-shadow: 0 0 0 6px rgba(233,185,73,0.18), 0 0 22px rgba(233,185,73,0.85); } }
+.status { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .plate.turn, .tribstage { animation: none; } }
+.tribstage .shint.you { font-size: 14px; font-weight: 700; color: #7fd1ff; }
+
 </style>
 <div id="app"></div>
 <script>
@@ -3295,8 +3335,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   // so the moment can be seen before the next card lands.
   function localDelay(state) {
     // after a tribute, give everyone time to see the cards face up on the table
-    if (state.phase === 'return') return 2200;
-    if (G.tributePause(state)) return 2800;
+    if (state.phase === 'return') return 3200;
+    if (G.tributePause(state)) return 4200;
     if (!state.trick) return 1350;
     var c = state.trick.last && state.trick.last.combo;
     if (c && BOMB_TYPES[c.type]) return c.type === 'bomb' && c.size < 6 ? 1300 : 1800;
@@ -3510,7 +3550,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       h('span', { class: 'nm', text: seat.name }),
       seat.type === 'bot' && seat.skill && !C.get(seat.char) ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
       place >= 0 ? h('span', { class: 'place', text: ['1st', '2nd', '3rd', '4th'][place] })
-        : cntEl(cnt, s !== view.seat)
+        : cntEl(cnt, s !== view.seat),
+      view.turn === s && view.phase === 'play' ? h('span', { class: 'turntag', text: s === view.seat ? 'YOUR TURN' : 'TURN' }) : null
     ]);
     return p;
   }
@@ -3557,6 +3598,10 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     }
     A.react(prev, v, G.team); A.setMusic(true);
     noteEvents(prev, v);
+    if (prev && prev.handNo === v.handNo && prev.phase === 'return' && v.phase !== 'return' && v.tribute && !v.tribute.anti) {
+      fx.tribDone = { hand: v.handNo, at: Date.now() };
+      setTimeout(function () { if (view && view.handNo === fx.tribDone.hand) renderGame(); }, STAGE_MS + 50);
+    }
     // keep only selections still in hand
     var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
     Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
@@ -3619,11 +3664,48 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     box.appendChild(h('span', { class: 'chip ' + (gave ? 'tribchip' : 'retchip'), text: label }));
     return box;
   }
+  // A big tribute stage in the middle of the table that every player sees: each 贡 tribute and
+  // each 还 return with large cards and who gave it to whom. It stays up through the return phase
+  // and for a few seconds after the last return (tap to hide); the seat tags stay after it.
+  var STAGE_MS = 4000;
+  function stageOn(v) {
+    if (!tributeOnTable(v) || fx.stageHidden === v.handNo) return false;
+    return v.phase === 'return' || (fx.tribDone && fx.tribDone.hand === v.handNo && since(fx.tribDone.at) < STAGE_MS);
+  }
+  function stageWho(s) {
+    var seat = view.seats[s];
+    return h('div', { class: 'sw t' + (G.team(s) === G.team(view.seat) ? 0 : 1) }, [
+      seat.type === 'bot' ? faceEl(seat.char, 24, 'pf') : null,
+      h('span', { text: s === view.seat ? 'You' : seat.name })
+    ]);
+  }
+  function tributeStage() {
+    var v = view, rows = [];
+    v.tribute.gifts.forEach(function (g) {
+      rows.push(h('div', { class: 'srow gift' }, [
+        h('span', { class: 'tag', text: '贡' }), stageWho(g.from), h('span', { class: 'arrow', text: '→' }),
+        tribCardEl(g.card, '贡', 'scard tribcard'), h('span', { class: 'arrow', text: '→' }), stageWho(g.to)
+      ]));
+      rows.push(h('div', { class: 'srow ret' + (g.returned ? '' : ' wait') }, [
+        h('span', { class: 'tag', text: '还' }), stageWho(g.to), h('span', { class: 'arrow', text: '→' }),
+        g.returned ? tribCardEl(g.returned, '还', 'scard retcard') : h('span', { class: 'mini scard blank', text: '?' }),
+        h('span', { class: 'arrow', text: '→' }), stageWho(g.from)
+      ]));
+    });
+    var done = v.phase !== 'return';
+    return h('div', { class: 'tribstage', role: 'status', 'aria-label': 'Tribute this hand', onclick: function () { fx.stageHidden = v.handNo; renderGame(); } }, [
+      h('div', { class: 'stitle' }, [h('b', { text: '贡 Tribute' }), h('span', { text: done ? ' · all returned' : ' · waiting for the return…' })]),
+      h('div', { class: 'srows' }, rows),
+      pendingReturn() ? h('div', { class: 'shint you', text: '↓ Pick a card below to return to ' + v.seats[pendingReturn().from].name })
+        : h('div', { class: 'shint', text: 'Tap to hide · 贡 button shows it again' })
+    ]);
+  }
   // The whole hand's tribute, any time during the hand, from the 贡 button.
   function showTributeInfo() {
     var v = view, t = v && v.tribute;
     if (!t) return;
     if (t.anti) return showAntiTribute();
+    if (tributeOnTable(v) && fx.stageHidden === v.handNo && v.phase === 'return') { fx.stageHidden = 0; return renderGame(); }
     var Who = function (s) { return s === v.seat ? 'You' : v.seats[s].name; };
     var rows = [];
     t.gifts.forEach(function (g) {
@@ -3673,7 +3755,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
     else if (v.phase === 'return') status = 'Waiting for the return tribute…';
     else if (myTurn) { status = currentToBeat() ? 'Your turn. Beat ' + G.comboName(currentToBeat()) + ' or pass.' : 'Your lead. Play any combination.'; you = true; }
-    else if (v.phase === 'play') status = v.hand.length ? v.seats[v.turn].name + ' is thinking…' : 'You are out. Watching the rest of the hand.';
+    else if (v.phase === 'play') status = v.hand.length ? '▶ ' + v.seats[v.turn].name + "'s turn" : 'You are out. Watching the rest of the hand.';
     else status = '';
 
     var sel = selectedCards(), info = '', bad = false, legal = [];
@@ -3698,6 +3780,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
       ]),
       h('div', { class: 'table' }, [
+        stageOn(v) ? tributeStage() : null,
         seatEl(top, 'top', W * 0.8),
         h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
         h('div', { class: 'mine' }, [
