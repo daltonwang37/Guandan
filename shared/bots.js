@@ -729,7 +729,7 @@
     var tr = state.tribute;
     if (tr && tr.gifts) tr.gifts.forEach(function (g) {
       pin(g.card, g.to);                            // everyone sees the tribute card
-      if (g.to === seat || g.from === seat) pin(g.returned, g.from === seat ? -1 : g.from);
+      pin(g.returned, g.from);                      // and the card that came back
     });
     if (tr && tr.anti && tr.jokerHolders) {
       var bjs = pool.filter(function (c) { return c.rank === G.BJ && inPool[c.id]; });

@@ -422,6 +422,13 @@
     return hand.filter(function (c) { return value(c, level) === min; });
   }
 
+  // True right after a tribute, before the first card is played: computer players wait a
+  // little longer then so everyone can see the tribute and returned cards on the table.
+  function tributePause(state) {
+    return state.phase === 'play' && !!state.tribute && !state.tribute.anti && !state.trick &&
+      state.hands.every(function (h) { return h.length === 27; });
+  }
+
   function beginPlay(state, leader) {
     state.phase = 'play';
     state.turn = leader;
@@ -614,7 +621,8 @@
         payers: state.tribute.payers || [],
         jokerHolders: state.tribute.jokerHolders || [],
         leader: state.tribute.leader,
-        gifts: state.tribute.gifts.map(function (g) { return { from: g.from, to: g.to, card: g.card, returned: g.returned ? (g.to === seat || g.from === seat ? g.returned : true) : null }; })
+        // the tribute card and the card returned are both shown face up to the whole table
+        gifts: state.tribute.gifts.map(function (g) { return { from: g.from, to: g.to, card: g.card, returned: g.returned || null }; })
       } : null,
       // true until the first card of the hand is played
       fresh: state.phase === 'play' && state.hands.every(function (h) { return h.length === 27; }),
@@ -651,6 +659,6 @@
     classify: classify, beats: beats, isBomb: isBomb, strength: strength, candidates: candidates,
     groupHand: groupHand, team: team, partner: partner, createGame: createGame, startHand: startHand,
     applyAction: applyAction, legalCombos: legalCombos, mustBeat: mustBeat, returnOptions: returnOptions,
-    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, highestTributeCard: highestTributeCard
+    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, highestTributeCard: highestTributeCard, tributePause: tributePause
   };
 });

@@ -290,3 +290,22 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .seatrow .ctl { display: flex; gap: 8px; margin-left: auto; }
 .seatrow .who .nmrow { align-items: center; }
 .seatrow.bot .who { flex: 1 1 170px; }
+
+/* Tribute face up on the table: 贡 card given, 还 card returned (seen by everyone) */
+.played.trib .mini { position: relative; overflow: visible; }
+.played.trib .tribcard { box-shadow: 0 0 0 2px #ffd34d, 0 0 12px rgba(255, 211, 77, 0.7); }
+.played.trib .retcard { box-shadow: 0 0 0 2px #7fd1ff, 0 0 12px rgba(127, 209, 255, 0.6); }
+.played.trib .mini .gong { position: absolute; right: -6px; top: -7px; background: #c8102e; color: #fff; font-family: var(--font-ui); font-size: 10px; font-weight: 800; line-height: 1; padding: 2px 3px; border-radius: 8px; border: 1.5px solid #ffd34d; }
+.played.trib .retcard .gong { background: #1f5f8b; border-color: #7fd1ff; }
+.played .chip.tribchip { color: #2b0f0c; background: #ffd34d; text-transform: none; }
+.played .chip.retchip { color: #062033; background: #7fd1ff; text-transform: none; }
+.played.trib .tribpop { animation: pop-in 0.5s ease-out both; }
+.iconbtn.tribbtn { color: #2b0f0c; background: #ffd34d; font-weight: 800; font-size: 17px; }
+.overlay[data-kind=trib] .sheet { border: 2px solid #ffd34d; }
+.tribrows { display: flex; flex-direction: column; gap: 10px; }
+.tribrow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; }
+.tribrow .gong { background: #c8102e; color: #fff; font-weight: 800; font-size: 12px; padding: 3px 5px; border-radius: 9px; border: 1.5px solid #ffd34d; }
+.tribrow .gong.ret { background: #1f5f8b; border-color: #7fd1ff; }
+.tribrow .mini { flex: none; }
+.tribrow .who { flex: 1; min-width: 0; }
+.tribrow .mini.blank { color: var(--ink-dim); background: rgba(0,0,0,0.25); border: 1.5px dashed rgba(255,255,255,0.3); }
