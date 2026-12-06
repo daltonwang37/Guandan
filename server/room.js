@@ -75,9 +75,8 @@ class Room {
     this.broadcast();
     d.deadlines = [];
     if (g) {
-      // No time limit for people: the host deals the next hand when everyone is ready.
-      // Only if the host has dropped off does the next hand deal itself after a while.
-      if (g.phase === 'handOver' && !(d.host && this.host.online(d.host))) d.deadlines.push({ at: now + 30000, kind: 'next' });
+      // No time limit for people: the host deals the next hand when everyone is ready, and if the
+      // host has dropped off the table waits for them to come back. Nothing deals by itself.
       for (const seat of G.pendingSeats(g)) {
         const s = d.seats[seat];
         if (s.type === 'bot') d.deadlines.push({ at: now + (g.phase === 'return' ? 3200 : G.tributePause(g) ? Math.max(4200, this.botDelay) : this.botDelay), kind: 'bot', seat, skill: s.skill });
