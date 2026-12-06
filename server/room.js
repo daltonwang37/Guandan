@@ -80,7 +80,7 @@ class Room {
       if (g.phase === 'handOver' && !(d.host && this.host.online(d.host))) d.deadlines.push({ at: now + 30000, kind: 'next' });
       for (const seat of G.pendingSeats(g)) {
         const s = d.seats[seat];
-        if (s.type === 'bot') d.deadlines.push({ at: now + (g.phase === 'return' ? 600 : this.botDelay), kind: 'bot', seat, skill: s.skill });
+        if (s.type === 'bot') d.deadlines.push({ at: now + (g.phase === 'return' ? 2200 : G.tributePause(g) ? Math.max(2800, this.botDelay) : this.botDelay), kind: 'bot', seat, skill: s.skill });
         // a player who dropped off gets a short grace period, then a computer player covers the turn
         else if (!this.host.online(s.token)) d.deadlines.push({ at: now + 8000, kind: 'bot', seat, skill: 'normal' });
         // a connected person has no turn timer: they can take as long as they like

@@ -187,6 +187,9 @@ console.log('level A tests passed');
   eq(st.phase, 'return', 'waits for both returns');
   G.applyAction(st, 0, { type: 'return', card: G.returnOptions(st.hands[0], 2, st.rules)[0].id });
   eq(st.turn, 3, 'bigger tribute payer leads');
+  // every seat sees both tribute cards and both returned cards; computer players pause before leading
+  for (let s = 0; s < 4; s++) eq(G.viewFor(st, s).tribute.gifts.every(g => g.card && g.returned && g.returned.id), true, 'tribute public to seat ' + s);
+  eq(G.tributePause(st), true);
   // double tribute tie: the payer sitting after first place pays first place and leads
   st = mk([2, 0, 3, 1], ['', 'AS', '', 'AD']);
   eq(st.tribute.gifts.find(g => g.to === 2).from, 3); eq(st.tribute.leader, 3);

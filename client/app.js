@@ -15,7 +15,7 @@
   // ---------- table effects ----------
   // Animations use a negative delay worked out from when the event happened, so the table can
   // re-render at any moment without restarting them.
-  var fx = { played: {}, linger: null, dealAt: 0, turnAt: 0, stats: null, lingerTimer: null };
+  var fx = { tribSeen: {}, played: {}, linger: null, dealAt: 0, turnAt: 0, stats: null, lingerTimer: null };
   function since(t) { return Date.now() - t; }
   function animDelay(t, extra) { return (-(since(t)) + (extra || 0)) + 'ms'; }
   function actKey(a) { return a ? a.type + ':' + (a.cards ? a.cards.map(function (c) { return c.id; }).join(',') : '') : ''; }
@@ -394,7 +394,9 @@
   // Computer players wait a little longer after a trick is won or a bomb goes off,
   // so the moment can be seen before the next card lands.
   function localDelay(state) {
-    if (state.phase === 'return') return 500;
+    // after a tribute, give everyone time to see the cards face up on the table
+    if (state.phase === 'return') return 2200;
+    if (G.tributePause(state)) return 2800;
     if (!state.trick) return 1350;
     var c = state.trick.last && state.trick.last.combo;
     if (c && BOMB_TYPES[c.type]) return c.type === 'bomb' && c.size < 6 ? 1300 : 1800;
@@ -553,6 +555,7 @@
     return e;
   }
   function playedEl(act, winning, maxW, s, pos) {
+    if (!act && s != null) { var tb = tributeSlot(s); if (tb) return tb; }
     var ghost = false;
     if (!act && s != null && lingerAct(s)) { act = lingerAct(s); ghost = true; winning = fx.linger.seat === s; }
     var bomb = act && act.type === 'play' && BOMB_TYPES[act.combo.type];
@@ -604,7 +607,8 @@
     var took = fx.linger && fx.linger.seat === s && fx.linger.until > Date.now();
     var turn = view.phase === 'play' && view.turn === s && place < 0;
     var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (turn ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') }, [
-      turn ? h('span', { class: 'turnmark', 'aria-label': 'Their turn', text: '⏳' }) : null,
+      turn ? h('span', { class: 'turnmark', 'aria-hidden': 'true', text: '⏳' }) : null,
+      turn ? h('span', { class: 'turntag', text: seat.type === 'human' ? 'THEIR TURN' : 'THINKING' }) : null,
       seat.type === 'bot' ? faceEl(seat.char, big() ? 30 : 26, 'pf') : null,
       h('span', { class: 'nm', text: seat.name }),
       seat.type === 'bot' && seat.skill && !C.get(seat.char) ? h('span', { class: 'sk', text: skillLabel(seat.skill) }) : null,
@@ -663,6 +667,13 @@
     renderGame();
     if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
+    // announce every return tribute to the whole table
+    if (v.tribute && !v.tribute.anti && prev && prev.handNo === v.handNo && prev.tribute) {
+      var news = v.tribute.gifts.filter(function (g, i) { return g.returned && !(prev.tribute.gifts[i] || {}).returned; });
+      if (news.length) setTimeout(function () {
+        toast(news.map(function (g) { return '还 ' + (g.to === v.seat ? 'You' : v.seats[g.to].name) + ' returned ' + G.cardName(g.returned) + ' to ' + toName(g.from); }).join(' · '));
+      }, 0);
+    }
     // announce an anti-tribute once per hand, to every player
     if (v.tribute && v.tribute.anti && v.fresh && seenTribute !== v.handNo) {
       seenTribute = v.handNo;
@@ -676,10 +687,66 @@
     if (!t) return '';
     if (t.anti) return '抗贡 Anti-tribute: no tribute this hand. ' + who(t.leader) + (t.leader === v.seat ? ' lead.' : ' leads.');
     return t.gifts.map(function (g) {
-      var back = g.returned && g.returned !== true ? ', got back ' + G.cardName(g.returned) : '';
+      var back = g.returned ? ', got back ' + G.cardName(g.returned) : '';
       if (g.to === v.seat && !g.returned) return 'Tribute from ' + who(g.from) + ': ' + G.cardName(g.card) + ' (marked 贡 in your hand)';
       return who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + who(g.to) + back;
     }).join(' · ');
+  }
+  // The tribute is face up on the table for everyone: from the deal until the first card is played,
+  // each payer's spot shows the card they gave (贡) and each receiver's spot the card they sent back (还).
+  function tributeOnTable(v) { return v && v.tribute && !v.tribute.anti && (v.phase === 'return' || v.fresh); }
+  function toName(s) { return s === view.seat ? 'you' : view.seats[s].name; }
+  function tribCardEl(c, mark, cls) {
+    var m = cardEl(c, 'mini ' + cls), t = fx.tribSeen[c.id] || (fx.tribSeen[c.id] = Date.now());
+    m.appendChild(h('span', { class: 'gong', text: mark }));
+    if (since(t) < 5300) { m.classList.add('tribpop'); m.style.animationDelay = animDelay(t) + ', ' + animDelay(t, 500); }
+    return m;
+  }
+  function tributeSlot(s) {
+    var v = view;
+    if (!tributeOnTable(v)) return null;
+    var gave = v.tribute.gifts.find(function (g) { return g.from === s; });
+    var got = v.tribute.gifts.find(function (g) { return g.to === s; });
+    if (!gave && !got) return null;
+    var box = h('div', { class: 'played trib' }), row = h('div', { class: 'cards' }), label;
+    if (gave) {
+      row.appendChild(tribCardEl(gave.card, '贡', 'tribcard'));
+      label = '贡 Tribute to ' + toName(gave.to);
+      box.title = (s === v.seat ? 'You' : v.seats[s].name) + ' gave ' + G.cardName(gave.card) + ' as tribute to ' + toName(gave.to);
+    } else if (got.returned) {
+      row.appendChild(tribCardEl(got.returned, '还', 'retcard'));
+      label = '还 Return to ' + toName(got.from);
+      box.title = (s === v.seat ? 'You' : v.seats[s].name) + ' returned ' + G.cardName(got.returned) + ' to ' + toName(got.from);
+    } else label = 'Choosing a return…';
+    if (row.childNodes.length) box.appendChild(row);
+    box.appendChild(h('span', { class: 'chip ' + (gave ? 'tribchip' : 'retchip'), text: label }));
+    return box;
+  }
+  // The whole hand's tribute, any time during the hand, from the 贡 button.
+  function showTributeInfo() {
+    var v = view, t = v && v.tribute;
+    if (!t) return;
+    if (t.anti) return showAntiTribute();
+    var Who = function (s) { return s === v.seat ? 'You' : v.seats[s].name; };
+    var rows = [];
+    t.gifts.forEach(function (g) {
+      rows.push(h('div', { class: 'tribrow' }, [
+        h('span', { class: 'gong', text: '贡' }), cardEl(g.card, 'mini'),
+        h('span', { class: 'who', text: Who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + toName(g.to) })
+      ]));
+      rows.push(h('div', { class: 'tribrow' }, [
+        h('span', { class: 'gong ret', text: '还' }), g.returned ? cardEl(g.returned, 'mini') : h('span', { class: 'mini blank', text: '?' }),
+        h('span', { class: 'who', text: g.returned ? Who(g.to) + ' returned ' + G.cardName(g.returned) + ' to ' + toName(g.from)
+          : (g.to === v.seat ? 'You are' : Who(g.to) + ' is') + ' choosing a card to return to ' + toName(g.from) })
+      ]));
+    });
+    var leads = v.phase === 'return' || v.fresh;
+    overlay([
+      h('h2', { text: 'Tribute this hand' }),
+      h('div', { class: 'tribrows' }, rows),
+      h('p', { text: (t.leader === v.seat ? 'You ' + (leads ? 'lead' : 'led') : v.seats[t.leader].name + (leads ? ' leads' : ' led')) + ' the first trick' + (t.gifts.length > 1 ? ' (gave the bigger tribute).' : ' (paid the tribute).') }),
+      h('button', { class: 'btn primary', text: 'Close', onclick: closeOverlay })
+    ], 'trib');
   }
   function showAntiTribute() {
     var v = view, t = v.tribute, hs = t.jokerHolders || [];
@@ -724,8 +791,9 @@
       if (!all.length) { info = 'Not a valid combination'; bad = true; }
       else if (!legal.length && myTurn) { info = G.comboName(all[all.length - 1]) + ' does not beat the play'; bad = true; }
       else info = (legal.length ? legal : all).map(G.comboName).join(' or ');
-    } else if (v.tribute && (v.phase === 'return' || v.fresh)) {
-      // keep the tribute (or anti-tribute) visible until the first card of the hand is played
+    } else if (v.tribute && v.tribute.anti && v.fresh) {
+      // keep the anti-tribute visible until the first card of the hand is played
+      // (a real tribute is shown face up on the table instead)
       info = tributeSummary(v);
     }
 
@@ -734,10 +802,11 @@
         h('div', { class: 'team us' + (v.levelTeam === myTeam ? ' declarer' : ''), title: 'Your team level' }, ['Us ', h('b', { text: G.rankName(v.levels[myTeam]) })]),
         h('div', { class: 'team them' + (v.levelTeam !== myTeam ? ' declarer' : ''), title: 'Opponents level' }, ['Them ', h('b', { text: G.rankName(v.levels[1 - myTeam]) })]),
         h('div', { class: 'mid' }, ['Hand ' + v.handNo + ' · level ', h('strong', { text: lv }), h('br'), h('span', { text: 'wild ' }), h('strong', { text: lv + '♥' })]),
+        v.tribute ? h('button', { class: 'iconbtn tribbtn' + (v.tribute.anti ? ' anti' : ''), id: 'trib-btn', 'aria-label': v.tribute.anti ? 'Anti-tribute this hand' : 'Tribute cards this hand', text: v.tribute.anti ? '抗' : '贡', onclick: showTributeInfo }) : null,
         soundBtn(),
         h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
       ]),
-      h('div', { class: 'table' }, [
+      h('div', { class: 'table' + (v.phase === 'play' ? ' someone' : '') }, [
         seatEl(top, 'top', W * 0.8),
         h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
         h('div', { class: 'mine' }, [
