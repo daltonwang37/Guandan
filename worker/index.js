@@ -2,6 +2,7 @@
  * Guandan on Cloudflare: a Worker serves the page (static assets) and routes each
  * room to its own Durable Object, which holds the game and the players' WebSockets.
  * Sockets use the hibernation API and timers use alarms, so an idle room costs nothing.
+ * A room's state stays in Durable Object storage until the host closes it.
  */
 import { DurableObject } from 'cloudflare:workers';
 import roomLib from '../server/room.js';
@@ -65,7 +66,8 @@ export class GuandanRoom extends DurableObject {
       this.dirty = false;
       if (this.room.isEmpty()) return; // never joined: keep nothing
       await this.ctx.storage.put('room', this.room.data);
-      await this.ctx.storage.setAlarm(this.room.nextWake());
+      const at = this.room.nextWake();
+      if (at) await this.ctx.storage.setAlarm(at); else await this.ctx.storage.deleteAlarm();
     }
   }
 

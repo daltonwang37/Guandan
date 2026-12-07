@@ -7,7 +7,10 @@
  *   online(token)      is that player connected right now
  *   kickOthers(token)  close older connections of the same player
  *   changed()          room.data changed: save it and re-arm the wake-up (see nextWake)
- *   destroy()          the room is finished
+ *   destroy()          the room is finished: forget it
+ * A room is kept (seats, team levels, the hand in progress) until its host closes it, so friends
+ * can stop and pick the game up days later with the same code. It is only removed when the host
+ * chooses Close room, or when every player has handed their seat to a computer.
  * room.data is plain JSON, so it can be stored and reloaded at any point.
  */
 const G = require('../shared/engine');
@@ -16,7 +19,6 @@ const T = require('../shared/banter');
 const C = require('../shared/characters');
 
 const BOT_NAMES = ['Bao', 'Mei', 'Lin', 'Jun'];
-const IDLE_MS = 6 * 3600e3;
 
 function newRoomData(code) {
   return { code, host: null, players: {}, seats: [0, 1, 2, 3].map(() => ({ type: 'open' })), game: null, deadlines: [], touched: Date.now() };
@@ -45,10 +47,11 @@ class Room {
     return res;
   }
 
-  // When the host should call onWake() next (ms epoch).
+  // When the host should call onWake() next (ms epoch), or null when nothing is due:
+  // rooms never expire by themselves.
   nextWake() {
     const d = this.data;
-    return d.deadlines.reduce((m, x) => Math.min(m, x.at), d.touched + IDLE_MS);
+    return d.deadlines.length ? d.deadlines.reduce((m, x) => Math.min(m, x.at), Infinity) : null;
   }
 
   broadcast() {
@@ -90,10 +93,7 @@ class Room {
   onWake() {
     const d = this.data, g = d.game, now = Date.now();
     const due = d.deadlines.filter((x) => x.at <= now).sort((a, b) => a.at - b.at)[0];
-    if (!due) {
-      if (now - d.touched >= IDLE_MS) this.host.destroy(); else this.host.changed();
-      return;
-    }
+    if (!due) return this.host.changed();
     if (!g) { d.deadlines = []; return this.host.changed(); }
     if (due.kind === 'next') { if (g.phase === 'handOver') this.apply(0, { type: 'next' }); }
     else if (due.kind === 'bot' && G.pendingSeats(g).indexOf(due.seat) >= 0) {
@@ -124,6 +124,20 @@ class Room {
 
   onDisconnect() { if (!this.isEmpty()) this.advance(); }
 
+  // A player on a new phone (or who cleared the browser) has a new token: let them back into
+  // their own seat by joining with the same name, as long as that seat is not connected now.
+  reclaim(token, name) {
+    const d = this.data, want = cleanName(name).toLowerCase();
+    const seat = d.seats.findIndex((s) => s.type === 'human' && s.name.toLowerCase() === want && !this.host.online(s.token));
+    if (seat < 0) return false;
+    const old = d.seats[seat].token;
+    d.players[token] = d.players[old] || { name: d.seats[seat].name };
+    delete d.players[old];
+    d.seats[seat].token = token;
+    if (d.host === old) d.host = token;
+    return true;
+  }
+
   // A message from a connected phone. The host has already attached the connection to `token`.
   onMessage(token, m) {
     const d = this.data;
@@ -137,7 +151,7 @@ class Room {
     if (m.t === 'join') {
       if (this.isEmpty()) return this.fail(token, 'No room with that code.', true);
       if (d.players[token]) this.host.kickOthers(token);
-      else {
+      else if (!this.reclaim(token, m.name)) {
         const open = d.seats.findIndex((s) => s.type === 'open');
         if (d.game || open < 0) return this.fail(token, d.game ? 'That game has already started.' : 'That room is full.', true);
         d.players[token] = { name: cleanName(m.name) };
@@ -147,6 +161,14 @@ class Room {
     }
     if (!d.players[token]) return this.fail(token, 'Join a room first.', true);
     const mySeat = this.seatOf(token), isHost = d.host === token;
+    if (m.t === 'close') {
+      // only the host removes a room, and with it the team levels and the game in progress
+      if (!isHost) return this.fail(token, 'Only the host can close the room.');
+      for (const t of Object.keys(d.players)) this.host.send(t, { t: 'error', msg: t === token ? 'Room ' + d.code + ' is closed.' : 'The host closed room ' + d.code + '.', fatal: true, closed: true });
+      return this.host.destroy();
+    }
+    // 'leave' hands your seat to a computer for good. Stepping away (closing the app, or
+    // "Leave for now") is just a disconnect: the seat stays yours and the table waits.
     if (m.t === 'leave') {
       delete d.players[token];
       if (mySeat >= 0) {

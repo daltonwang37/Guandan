@@ -1,6 +1,7 @@
 /*
  * Local Guandan server (Node): serves the page and runs online rooms over WebSocket.
- * Production runs the same rooms on Cloudflare (worker/index.js). Rooms here live in memory.
+ * Production runs the same rooms on Cloudflare (worker/index.js). Rooms here live in memory
+ * (until the server restarts); on Cloudflare they are stored until the host closes them.
  */
 const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
@@ -17,10 +18,15 @@ function makeRoom(code) {
     kickOthers() {},
     changed() {
       clearTimeout(entry.timer);
-      entry.timer = setTimeout(() => entry.room.onWake(), Math.max(0, entry.room.nextWake() - Date.now()));
+      const at = entry.room.nextWake();
+      if (!at) return;
+      entry.timer = setTimeout(() => entry.room.onWake(), Math.max(0, at - Date.now()));
       entry.timer.unref();
     },
-    destroy() { clearTimeout(entry.timer); rooms.delete(code); }
+    destroy() {
+      clearTimeout(entry.timer); rooms.delete(code);
+      setTimeout(() => entry.conns.forEach((ws) => ws.close(1000, 'room closed')), 50);
+    }
   };
   entry.room = new Room(newRoomData(code), host, { botDelay: +process.env.BOT_DELAY || 900 });
   rooms.set(code, entry);

@@ -382,3 +382,4 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .cnt.warn, .cnt.low { box-shadow: 0 0 0 1.5px rgba(20,8,0,0.55); }
 .plate.turn .cnt.warn { background: #ffd66b; box-shadow: 0 0 0 1.5px #2b1a00; }
 .mycnt { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ink-dim); white-space: nowrap; }
+.btn.danger { background: #b3362f; color: #fff; }

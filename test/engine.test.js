@@ -302,3 +302,42 @@ console.log('tribute tests passed');
   }
 }
 console.log('team play tests passed');
+
+// ---- online rooms are kept until the host closes them ----
+{
+  const { Room, newRoomData } = require('../server/room');
+  const sent = [], up = new Set(['hosttoken1', 'guesttoken']);
+  let gone = false;
+  const room = new Room(newRoomData('KEEP'), { send: (t, m) => sent.push([t, m]), online: (t) => up.has(t), kickOthers() {}, changed() {}, destroy() { gone = true; } });
+  room.onMessage('hosttoken1', { t: 'create', name: 'Dalton' });
+  room.onMessage('guesttoken', { t: 'join', name: 'Mei Ling' });
+  room.onMessage('hosttoken1', { t: 'start' });
+  // everyone drops off: nothing is due, and a much later wake-up does not remove the room
+  up.clear(); room.onDisconnect();
+  const levels = room.data.game.levels.slice();
+  room.data.deadlines = [];
+  room.data.touched = Date.now() - 30 * 86400e3;
+  room.onWake();
+  assert.strictEqual(gone, false, 'room survives a month idle');
+  assert.strictEqual(room.nextWake(), null, 'no wake-up planned while waiting for people');
+  // round trip through storage keeps the game and levels
+  const back = new Room(JSON.parse(JSON.stringify(room.data)), { send() {}, online: (t) => up.has(t), kickOthers() {}, changed() {}, destroy() { gone = true; } });
+  assert.deepStrictEqual(back.data.game.levels, levels);
+  // the guest is back on a new phone: same name takes their seat back
+  back.onMessage('newphone99', { t: 'join', name: 'mei ling' });
+  assert.strictEqual(back.data.seats[1].token, 'newphone99', 'seat reclaimed by name');
+  assert.ok(!back.data.players.guesttoken && back.data.players.newphone99);
+  // a stranger cannot take a started game, and cannot take a connected seat by name
+  up.add('newphone99');
+  sent.length = 0;
+  back.host.send = (t, m) => sent.push([t, m]);
+  back.onMessage('strangerxx', { t: 'join', name: 'Mei Ling' });
+  assert.ok(sent.some(([t, m]) => t === 'strangerxx' && m.fatal), 'connected seat is not taken');
+  // only the host closes the room
+  back.onMessage('newphone99', { t: 'close' });
+  assert.strictEqual(gone, false, 'guest cannot close the room');
+  back.onMessage('hosttoken1', { t: 'close' });
+  assert.strictEqual(gone, true, 'host closes the room');
+  assert.ok(sent.some(([t, m]) => t === 'newphone99' && m.fatal && m.closed), 'players are told');
+  console.log('kept rooms tests passed');
+}
