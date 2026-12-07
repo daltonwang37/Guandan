@@ -398,6 +398,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .cnt.warn, .cnt.low { box-shadow: 0 0 0 1.5px rgba(20,8,0,0.55); }
 .plate.turn .cnt.warn { background: #ffd66b; box-shadow: 0 0 0 1.5px #2b1a00; }
 .mycnt { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ink-dim); white-space: nowrap; }
+.btn.danger { background: #b3362f; color: #fff; }
 
 </style>
 <div id="app"></div>
@@ -3130,6 +3131,16 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return e;
   }
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
+  // Online rooms this phone has a seat in. Rooms are kept until their host closes them, so the
+  // menu lists them to pick the game up later: [{ code, note, at }], most recent first.
+  function myRooms() { try { var l = JSON.parse(store('gd.rooms') || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  function rememberRoom(code, note) {
+    var l = myRooms(), old = l.filter(function (r) { return r.code === code; })[0];
+    l = l.filter(function (r) { return r.code !== code; });
+    l.unshift({ code: code, note: note || (old && old.note) || '', at: Date.now() });
+    store('gd.rooms', JSON.stringify(l.slice(0, 6)));
+  }
+  function forgetRoom(code) { store('gd.rooms', JSON.stringify(myRooms().filter(function (r) { return r.code !== code; }))); }
   function toast(msg) {
     var old = app.querySelector('.toast'); if (old) old.remove();
     var t = h('div', { class: 'toast', role: 'alert', text: msg });
@@ -3339,6 +3350,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         var c = code.value.trim().toUpperCase(); if (c.length !== 4) return toast('Enter the 4-letter room code.');
         startOnline({ t: 'join', code: c, name: getName() });
       } })]));
+      var mine = myRooms();
+      if (mine.length) {
+        online.appendChild(h('p', { class: 'note', text: 'Your rooms (kept until the host closes them)' }));
+        mine.forEach(function (r) {
+          online.appendChild(h('button', { class: 'btn', id: 'rejoin-' + r.code, text: 'Back to room ' + r.code + (r.note ? ' · ' + r.note : ''), onclick: function () { startOnline({ t: 'join', code: r.code, name: getName() }); } }));
+        });
+      }
     });
     var last = store('gd.room');
     if (last && !showMenu.triedRejoin) { showMenu.triedRejoin = true; probeServer(function (ok) { if (ok) startOnline({ t: 'join', code: last, name: getName(), quiet: true }); }); }
@@ -3459,11 +3477,17 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       ws.onopen = function () { retries = 0; send(msg); };
       ws.onmessage = function (ev) {
         var m = JSON.parse(ev.data);
-        if (m.t === 'room') { room = m.room; store('gd.room', room.code); if (!room.started) showLobby(); }
-        else if (m.t === 'view') { onView(m.view); }
+        if (m.t === 'room') { room = m.room; store('gd.room', room.code); rememberRoom(room.code, room.started ? '' : 'in the lobby'); if (!room.started) showLobby(); }
+        else if (m.t === 'view') {
+          if (room) rememberRoom(room.code, 'you ' + G.rankName(m.view.levels[G.team(m.view.seat)]) + ', them ' + G.rankName(m.view.levels[1 - G.team(m.view.seat)]));
+          onView(m.view);
+        }
         else if (m.t === 'say') { showSay(m); }
         else if (m.t === 'error') {
-          if (m.fatal) { store('gd.room', null); closed = true; ws.close(); if (!quiet) { showMenu(); toast(m.msg); } else showMenu(); }
+          if (m.fatal) {
+            store('gd.room', null); forgetRoom(first.code || (room && room.code)); closed = true; ws.close();
+            showMenu(); if (!quiet || m.closed) toast(m.msg);
+          }
           else toast(m.msg);
         }
         quiet = false;
@@ -3488,7 +3512,11 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         if (closed || !room || (ws && ws.readyState <= 1)) return;
         retries = 0; connect({ t: 'join', code: room.code, name: store('gd.name') || 'You' });
       },
-      leave: function () { send({ t: 'leave' }); store('gd.room', null); setTimeout(showMenu, 50); },
+      // step away: the seat stays yours and the table waits; come back from the menu any time
+      leave: function () { store('gd.room', null); showMenu(); },
+      // hand the seat to a computer for good
+      giveUp: function () { send({ t: 'leave' }); store('gd.room', null); if (room) forgetRoom(room.code); setTimeout(showMenu, 50); },
+      closeRoom: function () { send({ t: 'close' }); },
       restart: function () { send({ t: 'restart' }); }
     };
     delete first.quiet;
@@ -3534,9 +3562,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         h('div', { class: 'seatlist' }, rows)
       ]),
       me.isHost ? h('button', { class: 'btn primary', id: 'start-room', text: 'Start game', onclick: function () { ctrl.send({ t: 'start' }); } })
-        : h('p', { class: 'note', text: 'Waiting for the host to start the game.' }),
-      h('button', { class: 'btn', text: 'Leave room', onclick: function () { ctrl.leave(); } })
-    ]));
+        : h('p', { class: 'note', text: 'Waiting for the host to start the game.' })
+    ].concat(roomExits(false))));
   }
 
   // ---------- table ----------
@@ -4103,9 +4130,29 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
         store('gd.quiet', chatterOn() ? '1' : null); if (!chatterOn()) bubbles = {}; showGameMenu();
       } }),
-      h('button', { class: 'btn', text: ctrl.mode === 'local' ? 'Save and go to menu' : 'Leave room', onclick: function () { ctrl.leave(); } }),
-      h('button', { class: 'btn primary', text: 'Back to the table', onclick: closeOverlay })
-    ]);
+    ].concat(ctrl.mode === 'local' ? [h('button', { class: 'btn', text: 'Save and go to menu', onclick: function () { ctrl.leave(); } })] : roomExits(true))
+      .concat([h('button', { class: 'btn primary', text: 'Back to the table', onclick: closeOverlay })]));
+  }
+
+  // Ways out of an online room. Leaving for now keeps your seat and the team levels; the room
+  // stays until the host closes it. Giving up the seat and closing the room each ask first.
+  function roomExits(inGame) {
+    var isHost = room && room.you && room.you.isHost, back = inGame ? showGameMenu : closeOverlay;
+    function ask(title, text, yes, go) {
+      overlay([h('h2', { text: title }), h('p', { text: text }), h('div', { class: 'row' }, [
+        h('button', { class: 'btn', text: 'Cancel', onclick: back }),
+        h('button', { class: 'btn primary danger', text: yes, onclick: function () { closeOverlay(); go(); } })
+      ])]);
+    }
+    return [
+      h('button', { class: 'btn', id: 'leave-for-now', text: 'Leave for now (keep my seat)', onclick: function () { var code = room.code; ctrl.leave(); toast('Room ' + code + ' is saved. Come back from the menu any time.'); } }),
+      inGame ? h('button', { class: 'btn small', id: 'give-seat', text: 'Hand my seat to a computer', onclick: function () {
+        ask('Hand your seat to a computer?', 'A computer player takes over your cards for the rest of this game, and you leave the room.', 'Hand it over', ctrl.giveUp);
+      } }) : (!isHost ? h('button', { class: 'btn small', id: 'give-seat', text: 'Give up my seat', onclick: ctrl.giveUp }) : null),
+      isHost ? h('button', { class: 'btn small', id: 'close-room', text: 'Close room for everyone', onclick: function () {
+        ask('Close room ' + room.code + '?', 'This removes the room for everyone, including the team levels' + (inGame ? ' and the hand in progress' : '') + '. It cannot be undone.', 'Close room', ctrl.closeRoom);
+      } }) : null
+    ];
   }
 
   window.addEventListener('resize', function () { if (view) renderGame(); });
