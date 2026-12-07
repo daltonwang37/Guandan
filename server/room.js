@@ -54,16 +54,31 @@ class Room {
     return d.deadlines.length ? d.deadlines.reduce((m, x) => Math.min(m, x.at), Infinity) : null;
   }
 
+  // Seat swap requests between two people in the lobby: { from, to, fromSeat, toSeat } tokens and
+  // seats. A request lapses as soon as either person is no longer in the seat it was made from.
+  pruneAsks() {
+    const d = this.data;
+    if (!d.asks) return;
+    d.asks = d.game ? [] : d.asks.filter((a) => this.seatOf(a.from) === a.fromSeat && this.seatOf(a.to) === a.toSeat);
+    if (!d.asks.length) delete d.asks;
+  }
+  askFor(token) {
+    const a = (this.data.asks || []).find((x) => x.to === token);
+    return a ? { seat: a.fromSeat, name: this.data.seats[a.fromSeat].name } : null;
+  }
+  askBy(token) { const a = (this.data.asks || []).find((x) => x.from === token); return a ? a.toSeat : null; }
+
   broadcast() {
     const d = this.data;
     d.touched = Date.now();
+    this.pruneAsks();
     const connected = d.seats.map((s) => s.type !== 'human' || this.host.online(s.token));
     for (const token of Object.keys(d.players)) {
       const seat = this.seatOf(token);
       this.host.send(token, { t: 'room', room: {
         code: d.code, started: !!d.game,
         seats: d.seats.map((s, i) => ({ type: s.type, name: s.name, skill: s.skill, char: s.char || null, connected: connected[i] })),
-        you: { seat, isHost: d.host === token }
+        you: { seat, isHost: d.host === token, ask: this.askFor(token), asked: this.askBy(token) }
       } });
       if (d.game && seat >= 0) {
         d.game.seats.forEach((gs, i) => { gs.connected = connected[i]; });
@@ -210,10 +225,31 @@ class Room {
     }
     if (m.t === 'restart') { if (isHost && d.game && d.game.phase === 'gameOver') this.startGame(); return; }
     if (d.game) return;
+    // Before the first deal anyone can move: to an open seat, or to a computer's seat (the computer
+    // takes your old seat), or swap with another person if they say yes.
     if (m.t === 'sit') {
       const to = d.seats[m.seat];
       if (!to || to.type === 'human' || mySeat < 0) return;
-      d.seats[m.seat] = d.seats[mySeat]; d.seats[mySeat] = { type: 'open' };
+      d.seats[m.seat] = d.seats[mySeat]; d.seats[mySeat] = to;
+      return this.advance();
+    }
+    if (m.t === 'swapAsk') {
+      const to = d.seats[m.seat];
+      if (mySeat < 0) return;
+      d.asks = (d.asks || []).filter((a) => a.from !== token && (!to || a.to !== to.token));
+      if (m.cancel || !to || to.type !== 'human' || m.seat === mySeat) return this.advance();
+      d.asks.push({ from: token, to: to.token, fromSeat: mySeat, toSeat: m.seat });
+      return this.advance();
+    }
+    if (m.t === 'swapReply') {
+      const a = (d.asks || []).find((x) => x.to === token);
+      if (!a) return this.fail(token, 'That swap request is no longer open.');
+      d.asks = d.asks.filter((x) => x !== a);
+      if (m.yes && this.seatOf(a.from) === a.fromSeat && mySeat === a.toSeat) {
+        const mine = d.seats[mySeat];
+        d.seats[mySeat] = d.seats[a.fromSeat]; d.seats[a.fromSeat] = mine;
+        this.host.send(a.from, { t: 'note', msg: mine.name + ' swapped seats with you.' });
+      } else if (!m.yes) this.host.send(a.from, { t: 'note', msg: d.seats[mySeat].name + ' would rather keep their seat.' });
       return this.advance();
     }
     if (m.t === 'setSeat' && isHost) {

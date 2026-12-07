@@ -400,6 +400,29 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .mycnt { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ink-dim); white-space: nowrap; }
 .btn.danger { background: #b3362f; color: #fff; }
 
+/* ---- lobby: pick your seat, shown as the two teams ---- */
+.teamgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.teamcol { display: flex; flex-direction: column; gap: 8px; border-radius: 12px; padding: 6px; background: rgba(0,0,0,0.12); min-width: 0; }
+.teamcol.ours { box-shadow: inset 0 0 0 1.5px rgba(233,185,73,0.55); }
+.teamhead { display: flex; align-items: center; gap: 6px; padding: 2px 2px 0; }
+.teamhead .yours { font-size: 12px; color: var(--gold); font-weight: 700; }
+.seattile { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 10px 8px; border-radius: 10px;
+  background: rgba(0,0,0,0.25); border: 1.5px solid transparent; min-width: 0; }
+.seattile.mine { border-color: var(--gold); background: rgba(233,185,73,0.12); }
+.seattile.open { border: 1.5px dashed rgba(255,255,255,0.2); background: rgba(0,0,0,0.12); }
+.seattile .seatno { position: absolute; top: 6px; left: 8px; font-size: 10.5px; color: var(--ink-dim); letter-spacing: 0.04em; }
+.seattile .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.seattile .sub { font-size: 12px; color: var(--ink-dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seattile.mine .sub { color: var(--gold); font-weight: 700; }
+.seattile .ctl { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 4px; }
+.seattile .ctl .btn { width: 100%; }
+.seattile .meter { transform: scale(0.85); }
+.seatpic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 20px; background: rgba(255,255,255,0.1); }
+.seatpic.t0 { background: rgba(111,195,255,0.25); color: var(--us); }
+.seatpic.t1 { background: rgba(255,157,122,0.25); color: var(--them); }
+.seatpic.empty { background: transparent; border: 1.5px dashed rgba(255,255,255,0.3); color: var(--ink-dim); font-weight: 400; }
+.swapask { border-color: var(--gold); background: rgba(233,185,73,0.14); }
+
 </style>
 <div id="app"></div>
 <script>
@@ -3483,6 +3506,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
           onView(m.view);
         }
         else if (m.t === 'say') { showSay(m); }
+        else if (m.t === 'note') { toast(m.msg); }
         else if (m.t === 'error') {
           if (m.fatal) {
             store('gd.room', null); forgetRoom(first.code || (room && room.code)); closed = true; ws.close();
@@ -3524,28 +3548,61 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   }
 
   // ---------- lobby ----------
+  // Seats are shown as the two teams: partners are the two seats in the same column. Before the
+  // first deal anyone can move to an open or computer seat, or ask another person to swap.
   function showLobby() {
     var me = room.you;
     var taken = room.seats.map(function (s) { return s.type === 'bot' && s.char; }).filter(Boolean);
-    var rows = room.seats.map(function (s, i) {
-      var c = s.type === 'bot' ? C.get(s.char) : null;
-      var label = s.type === 'human' ? s.name + (i === me.seat ? ' (you)' : '') + (s.connected ? '' : ' · offline')
-        : s.type === 'bot' ? (c ? c.name : 'Computer · ' + skillLabel(s.skill)) : 'Open seat';
-      var team = h('span', { class: 'tag t' + (i % 2), text: i % 2 === 0 ? 'Team A' : 'Team B' });
-      var who = c ? h('span', { class: 'who' }, [h('span', { class: 'nmrow' }, [h('b', { text: c.name }), h('span', { class: 'title', text: c.title })]), h('span', { class: 'nmrow' }, [team, meterEl(c)])])
-        : h('span', { class: 'who', text: label });
+    function tile(i) {
+      var s = room.seats[i], c = s.type === 'bot' ? C.get(s.char) : null, mine = i === me.seat;
+      var partner = me.seat >= 0 && !mine && s.type !== 'open' && i % 2 === me.seat % 2;
+      var pic = c ? faceEl(c.id, 44) : h('span', { class: 'seatpic' + (s.type === 'open' ? ' empty' : ' t' + (i % 2)), text: s.type === 'human' ? (s.name || '?').charAt(0).toUpperCase() : s.type === 'open' ? '+' : '🤖' });
+      var name = s.type === 'human' ? s.name : c ? c.name : s.type === 'bot' ? 'Computer' : 'Open seat';
+      var sub = mine ? 'You' : partner ? 'Your partner' : '';
+      if (s.type === 'human' && !s.connected) sub = (sub ? sub + ' · ' : '') + 'offline';
+      if (!sub) sub = c ? c.title : s.type === 'bot' ? skillLabel(s.skill) : s.type === 'open' ? 'Empty' : 'Opponent';
       var controls = [];
-      if (s.type !== 'human') {
-        if (i !== me.seat) controls.push(h('button', { class: 'btn small', text: 'Sit', onclick: function () { ctrl.send({ t: 'sit', seat: i }); } }));
-        if (me.isHost) controls.push(h('button', { class: 'btn small', id: 'seat-pick-' + i, text: c ? 'Change' : 'Add', 'aria-label': (c ? 'Change' : 'Add') + ' computer player in seat ' + (i + 1), onclick: function () {
-          pickCharacter({ heading: 'Seat ' + (i + 1) + ' · ' + (i % 2 === 0 ? 'Team A' : 'Team B'), current: c && c.id, taken: taken.filter(function (id) { return !c || id !== c.id; }), allowOpen: s.type === 'bot' }, function (id) {
-            closeOverlay();
-            ctrl.send(id === 'open' ? { t: 'setSeat', seat: i, kind: 'open' } : { t: 'setSeat', seat: i, kind: 'bot', char: id });
-          });
+      if (s.type !== 'human' && me.seat >= 0) controls.push(h('button', { class: 'btn small primary', id: 'sit-' + i, text: 'Sit here', 'aria-label': 'Sit in seat ' + (i + 1), onclick: function () { ctrl.send({ t: 'sit', seat: i }); } }));
+      if (s.type === 'human' && !mine && me.seat >= 0) {
+        var asked = me.asked === i;
+        controls.push(h('button', { class: 'btn small', id: 'swap-' + i, text: asked ? 'Asked · cancel' : 'Ask to swap', 'aria-label': (asked ? 'Cancel asking ' : 'Ask ') + s.name + ' to swap seats', onclick: function () {
+          ctrl.send(asked ? { t: 'swapAsk', seat: i, cancel: true } : { t: 'swapAsk', seat: i });
+          if (!asked) toast('Asked ' + s.name + ' to swap seats with you.');
         } }));
       }
-      return h('div', { class: 'seatrow' + (c ? ' bot' : '') }, [c ? faceEl(c.id, 40) : team, who, controls.length ? h('span', { class: 'ctl' }, controls) : null]);
+      if (s.type !== 'human' && me.isHost) controls.push(h('button', { class: 'btn small', id: 'seat-pick-' + i, text: c ? 'Change' : 'Add computer', 'aria-label': (c ? 'Change' : 'Add') + ' computer player in seat ' + (i + 1), onclick: function () {
+        pickCharacter({ heading: 'Seat ' + (i + 1) + ' · ' + (i % 2 === 0 ? 'Team A' : 'Team B'), current: c && c.id, taken: taken.filter(function (id) { return !c || id !== c.id; }), allowOpen: s.type === 'bot' }, function (id) {
+          closeOverlay();
+          ctrl.send(id === 'open' ? { t: 'setSeat', seat: i, kind: 'open' } : { t: 'setSeat', seat: i, kind: 'bot', char: id });
+        });
+      } }));
+      return h('div', { class: 'seattile' + (mine ? ' mine' : '') + (s.type === 'open' ? ' open' : ''), 'data-seat': i }, [
+        h('span', { class: 'seatno', text: 'Seat ' + (i + 1) }),
+        pic,
+        h('b', { class: 'nm', text: name }),
+        h('span', { class: 'sub', text: sub }),
+        c ? meterEl(c) : null,
+        controls.length ? h('span', { class: 'ctl' }, controls) : null
+      ]);
+    }
+    var cols = [0, 1].map(function (t) {
+      var ours = me.seat >= 0 && me.seat % 2 === t;
+      return h('div', { class: 'teamcol' + (ours ? ' ours' : '') }, [
+        h('div', { class: 'teamhead' }, [h('span', { class: 'tag t' + t, text: t === 0 ? 'Team A' : 'Team B' }), ours ? h('span', { class: 'yours', text: 'your team' }) : null]),
+        tile(t), tile(t + 2)
+      ]);
     });
+    var ask = me.ask && room.seats[me.ask.seat] ? h('div', { class: 'panel swapask', id: 'swap-ask' }, [
+      h('h2', { text: me.ask.name + ' wants to swap seats with you' }),
+      h('p', { text: 'You would move to seat ' + (me.ask.seat + 1) + ' on ' + (me.ask.seat % 2 === 0 ? 'Team A' : 'Team B') + (function () {
+        var p = room.seats[(me.ask.seat + 2) % 4];
+        return p && p.type !== 'open' ? ', partnered with ' + (p.type === 'human' ? p.name : (C.get(p.char) || { name: 'a computer' }).name) + '.' : '.';
+      })() }),
+      h('div', { class: 'row' }, [
+        h('button', { class: 'btn', id: 'swap-no', text: 'Keep my seat', onclick: function () { ctrl.send({ t: 'swapReply', yes: false }); } }),
+        h('button', { class: 'btn primary', id: 'swap-yes', text: 'Swap seats', onclick: function () { ctrl.send({ t: 'swapReply', yes: true }); } })
+      ])
+    ]) : null;
     var link = location.origin + location.pathname + '?room=' + room.code;
     app.replaceChildren(h('div', { class: 'screen menu' }, [
       h('div', { class: 'panel' }, [
@@ -3556,10 +3613,11 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
           try { navigator.clipboard.writeText(link).then(done, function () { toast(link); }); } catch (e) { toast(link); }
         } })
       ]),
+      ask,
       h('div', { class: 'panel' }, [
-        h('h2', { text: 'Seats' }),
-        h('p', { text: 'Partners sit across from each other: seats 1 and 3 against seats 2 and 4. Open seats get a surprise computer player when the game starts.' }),
-        h('div', { class: 'seatlist' }, rows)
+        h('h2', { text: 'Pick your seat' }),
+        h('p', { text: 'Each column is a team, and your partner sits across from you. Tap Sit here to move, or ask someone to swap. Empty seats get a surprise computer player at the start.' }),
+        h('div', { class: 'teamgrid' }, cols)
       ]),
       me.isHost ? h('button', { class: 'btn primary', id: 'start-room', text: 'Start game', onclick: function () { ctrl.send({ t: 'start' }); } })
         : h('p', { class: 'note', text: 'Waiting for the host to start the game.' })
