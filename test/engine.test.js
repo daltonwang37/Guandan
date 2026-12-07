@@ -185,8 +185,15 @@ console.log('level A tests passed');
   eq(g0.from, 3); eq(g0.card.rank, 16); eq(g2.from, 1); eq(g2.card.rank, 13);
   G.applyAction(st, 2, { type: 'return', card: G.returnOptions(st.hands[2], 2, st.rules)[0].id });
   eq(st.phase, 'return', 'waits for both returns');
+  // the first return is held face down: only its chooser sees it, nobody's hand has it yet
+  eq(st.hands[1].length, 26, 'first return not handed over yet');
+  for (let s = 0; s < 4; s++) {
+    const vg = G.viewFor(st, s).tribute.gifts.find(g => g.to === 2);
+    eq(vg.ready, true); eq(!!vg.returned, s === 2, 'first return hidden from seat ' + s);
+  }
   G.applyAction(st, 0, { type: 'return', card: G.returnOptions(st.hands[0], 2, st.rules)[0].id });
   eq(st.turn, 3, 'bigger tribute payer leads');
+  eq(st.hands.every(h => h.length === 27), true, 'both returns handed over together');
   // every seat sees both tribute cards and both returned cards; computer players pause before leading
   for (let s = 0; s < 4; s++) eq(G.viewFor(st, s).tribute.gifts.every(g => g.card && g.returned && g.returned.id), true, 'tribute public to seat ' + s);
   eq(G.tributePause(st), true);

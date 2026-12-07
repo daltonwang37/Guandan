@@ -754,6 +754,10 @@
       row.appendChild(tribCardEl(got.returned, '还', 'retcard'));
       label = '还 Return to ' + toName(got.from);
       box.title = (s === v.seat ? 'You' : v.seats[s].name) + ' returned ' + G.cardName(got.returned) + ' to ' + toName(got.from);
+    } else if (got.ready) {
+      // chosen but face down: in a double tribute every return is revealed at the same time
+      row.appendChild(h('span', { class: 'mini retcard blank ready', text: '✓' }));
+      label = '还 Chosen · shown when all are in';
     } else label = 'Choosing a return…';
     if (row.childNodes.length) box.appendChild(row);
     box.appendChild(h('span', { class: 'chip ' + (gave ? 'tribchip' : 'retchip'), text: label }));
@@ -783,13 +787,13 @@
       ]));
       rows.push(h('div', { class: 'srow ret' + (g.returned ? '' : ' wait') }, [
         h('span', { class: 'tag', text: '还' }), stageWho(g.to), h('span', { class: 'arrow', text: '→' }),
-        g.returned ? tribCardEl(g.returned, '还', 'scard retcard') : h('span', { class: 'mini scard blank', text: '?' }),
+        g.returned ? tribCardEl(g.returned, '还', 'scard retcard') : h('span', { class: 'mini scard blank' + (g.ready ? ' ready' : ''), text: g.ready ? '✓' : '?' }),
         h('span', { class: 'arrow', text: '→' }), stageWho(g.from)
       ]));
     });
     var done = v.phase !== 'return';
     return h('div', { class: 'tribstage', role: 'status', 'aria-label': 'Tribute this hand', onclick: function () { fx.stageHidden = v.handNo; renderGame(); } }, [
-      h('div', { class: 'stitle' }, [h('b', { text: '贡 Tribute' }), h('span', { text: done ? ' · all returned' : ' · waiting for the return…' })]),
+      h('div', { class: 'stitle' }, [h('b', { text: '贡 Tribute' }), h('span', { text: done ? ' · all returned' : v.tribute.gifts.length > 1 ? ' · both returns shown together…' : ' · waiting for the return…' })]),
       h('div', { class: 'srows' }, rows),
       pendingReturn() ? h('div', { class: 'shint you', text: '↓ Pick a card below to return to ' + v.seats[pendingReturn().from].name })
         : h('div', { class: 'shint', text: 'Tap to hide · 贡 button shows it again' })
@@ -809,8 +813,9 @@
         h('span', { class: 'who', text: Who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + toName(g.to) })
       ]));
       rows.push(h('div', { class: 'tribrow' }, [
-        h('span', { class: 'gong ret', text: '还' }), g.returned ? cardEl(g.returned, 'mini') : h('span', { class: 'mini blank', text: '?' }),
-        h('span', { class: 'who', text: g.returned ? Who(g.to) + ' returned ' + G.cardName(g.returned) + ' to ' + toName(g.from)
+        h('span', { class: 'gong ret', text: '还' }), g.returned ? cardEl(g.returned, 'mini') : h('span', { class: 'mini blank' + (g.ready ? ' ready' : ''), text: g.ready ? '✓' : '?' }),
+        h('span', { class: 'who', text: g.returned ? Who(g.to) + (v.phase === 'return' ? ' will return ' : ' returned ') + G.cardName(g.returned) + ' to ' + toName(g.from) + (v.phase === 'return' ? ' (shown to all when every return is in)' : '')
+          : g.ready ? Who(g.to) + ' has chosen a card for ' + toName(g.from) + ': shown when every return is in'
           : (g.to === v.seat ? 'You are' : Who(g.to) + ' is') + ' choosing a card to return to ' + toName(g.from) })
       ]));
     });

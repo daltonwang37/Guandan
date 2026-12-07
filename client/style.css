@@ -383,3 +383,6 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .plate.turn .cnt.warn { background: #ffd66b; box-shadow: 0 0 0 1.5px #2b1a00; }
 .mycnt { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ink-dim); white-space: nowrap; }
 .btn.danger { background: #b3362f; color: #fff; }
+/* a return that is chosen but still face down (double tribute: all returns are revealed together) */
+.mini.blank.ready { color: #7fd1ff; font-weight: 700; border-style: solid; border-color: rgba(127, 209, 255, 0.7);
+  background: repeating-linear-gradient(45deg, #1f3f5b 0 4px, #24506f 4px 8px); }

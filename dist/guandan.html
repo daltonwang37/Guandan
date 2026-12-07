@@ -387,6 +387,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .plate.turn .cnt.warn { background: #ffd66b; box-shadow: 0 0 0 1.5px #2b1a00; }
 .mycnt { position: absolute; left: 0; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--ink-dim); white-space: nowrap; }
 .btn.danger { background: #b3362f; color: #fff; }
+/* a return that is chosen but still face down (double tribute: all returns are revealed together) */
+.mini.blank.ready { color: #7fd1ff; font-weight: 700; border-style: solid; border-color: rgba(127, 209, 255, 0.7);
+  background: repeating-linear-gradient(45deg, #1f3f5b 0 4px, #24506f 4px 8px); }
 
 </style>
 <div id="app"></div>
@@ -861,12 +864,18 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       var card = hand.find(function (c) { return c.id === action.card; });
       if (!card) return err('That card is not in your hand.');
       if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of ' + rankName(state.rules.returnTributeMaxRank) + ' or lower (or your lowest card if you have none).');
+      // The chosen card is held face down until every return is in, then all returns are
+      // revealed and handed over together (in a double tribute neither return is seen early).
       removeCards(hand, [card.id]);
-      state.hands[gift.from].push(card);
-      state.hands[gift.from] = sortCards(state.hands[gift.from], state.level);
       gift.returned = card;
-      log(state, seatName(state, seat) + ' returns ' + cardName(card) + ' to ' + seatName(state, gift.from) + '.');
-      if (state.tribute.gifts.every(function (g) { return g.returned; })) beginPlay(state, state.tribute.leader);
+      if (state.tribute.gifts.every(function (g) { return g.returned; })) {
+        state.tribute.gifts.forEach(function (g) {
+          state.hands[g.from].push(g.returned);
+          state.hands[g.from] = sortCards(state.hands[g.from], state.level);
+          log(state, seatName(state, g.to) + ' returns ' + cardName(g.returned) + ' to ' + seatName(state, g.from) + '.');
+        });
+        beginPlay(state, state.tribute.leader);
+      } else log(state, seatName(state, seat) + ' has chosen a card to return.');
       return ok();
     }
     if (state.phase === 'handOver' && action.type === 'next') { startHand(state); return ok(); }
@@ -1014,8 +1023,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         payers: state.tribute.payers || [],
         jokerHolders: state.tribute.jokerHolders || [],
         leader: state.tribute.leader,
-        // the tribute card and the card returned are both shown face up to the whole table
-        gifts: state.tribute.gifts.map(function (g) { return { from: g.from, to: g.to, card: g.card, returned: g.returned || null }; })
+        // the tribute card and the card returned are both shown face up to the whole table;
+        // a return chosen while another is still pending stays hidden (ready: true) from all
+        // but the player who chose it, so every return is revealed at the same moment
+        gifts: state.tribute.gifts.map(function (g) {
+          var shown = g.returned && (state.phase !== 'return' || g.to === seat) ? g.returned : null;
+          return { from: g.from, to: g.to, card: g.card, returned: shown, ready: !!g.returned };
+        })
       } : null,
       // true until the first card of the hand is played
       fresh: state.phase === 'play' && state.hands.every(function (h) { return h.length === 27; }),
@@ -3737,6 +3751,10 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       row.appendChild(tribCardEl(got.returned, '还', 'retcard'));
       label = '还 Return to ' + toName(got.from);
       box.title = (s === v.seat ? 'You' : v.seats[s].name) + ' returned ' + G.cardName(got.returned) + ' to ' + toName(got.from);
+    } else if (got.ready) {
+      // chosen but face down: in a double tribute every return is revealed at the same time
+      row.appendChild(h('span', { class: 'mini retcard blank ready', text: '✓' }));
+      label = '还 Chosen · shown when all are in';
     } else label = 'Choosing a return…';
     if (row.childNodes.length) box.appendChild(row);
     box.appendChild(h('span', { class: 'chip ' + (gave ? 'tribchip' : 'retchip'), text: label }));
@@ -3766,13 +3784,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       ]));
       rows.push(h('div', { class: 'srow ret' + (g.returned ? '' : ' wait') }, [
         h('span', { class: 'tag', text: '还' }), stageWho(g.to), h('span', { class: 'arrow', text: '→' }),
-        g.returned ? tribCardEl(g.returned, '还', 'scard retcard') : h('span', { class: 'mini scard blank', text: '?' }),
+        g.returned ? tribCardEl(g.returned, '还', 'scard retcard') : h('span', { class: 'mini scard blank' + (g.ready ? ' ready' : ''), text: g.ready ? '✓' : '?' }),
         h('span', { class: 'arrow', text: '→' }), stageWho(g.from)
       ]));
     });
     var done = v.phase !== 'return';
     return h('div', { class: 'tribstage', role: 'status', 'aria-label': 'Tribute this hand', onclick: function () { fx.stageHidden = v.handNo; renderGame(); } }, [
-      h('div', { class: 'stitle' }, [h('b', { text: '贡 Tribute' }), h('span', { text: done ? ' · all returned' : ' · waiting for the return…' })]),
+      h('div', { class: 'stitle' }, [h('b', { text: '贡 Tribute' }), h('span', { text: done ? ' · all returned' : v.tribute.gifts.length > 1 ? ' · both returns shown together…' : ' · waiting for the return…' })]),
       h('div', { class: 'srows' }, rows),
       pendingReturn() ? h('div', { class: 'shint you', text: '↓ Pick a card below to return to ' + v.seats[pendingReturn().from].name })
         : h('div', { class: 'shint', text: 'Tap to hide · 贡 button shows it again' })
@@ -3792,8 +3810,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         h('span', { class: 'who', text: Who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + toName(g.to) })
       ]));
       rows.push(h('div', { class: 'tribrow' }, [
-        h('span', { class: 'gong ret', text: '还' }), g.returned ? cardEl(g.returned, 'mini') : h('span', { class: 'mini blank', text: '?' }),
-        h('span', { class: 'who', text: g.returned ? Who(g.to) + ' returned ' + G.cardName(g.returned) + ' to ' + toName(g.from)
+        h('span', { class: 'gong ret', text: '还' }), g.returned ? cardEl(g.returned, 'mini') : h('span', { class: 'mini blank' + (g.ready ? ' ready' : ''), text: g.ready ? '✓' : '?' }),
+        h('span', { class: 'who', text: g.returned ? Who(g.to) + (v.phase === 'return' ? ' will return ' : ' returned ') + G.cardName(g.returned) + ' to ' + toName(g.from) + (v.phase === 'return' ? ' (shown to all when every return is in)' : '')
+          : g.ready ? Who(g.to) + ' has chosen a card for ' + toName(g.from) + ': shown when every return is in'
           : (g.to === v.seat ? 'You are' : Who(g.to) + ' is') + ' choosing a card to return to ' + toName(g.from) })
       ]));
     });
