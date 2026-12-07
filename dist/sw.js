@@ -1,7 +1,7 @@
 /* Guandan offline support. Keeps a copy of the game on the phone so play against the
    computer works with no internet. Online rooms (/ws, /new, /health) always go to the network.
    When online, the page is fetched fresh (so new versions arrive); offline, the saved copy is used. */
-var VERSION = 'd68eca1f4215';
+var VERSION = '11d5b7393d38';
 var CACHE = 'guandan-' + VERSION;
 var CORE = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
