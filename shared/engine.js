@@ -468,12 +468,18 @@
       var card = hand.find(function (c) { return c.id === action.card; });
       if (!card) return err('That card is not in your hand.');
       if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of ' + rankName(state.rules.returnTributeMaxRank) + ' or lower (or your lowest card if you have none).');
+      // The chosen card is held face down until every return is in, then all returns are
+      // revealed and handed over together (in a double tribute neither return is seen early).
       removeCards(hand, [card.id]);
-      state.hands[gift.from].push(card);
-      state.hands[gift.from] = sortCards(state.hands[gift.from], state.level);
       gift.returned = card;
-      log(state, seatName(state, seat) + ' returns ' + cardName(card) + ' to ' + seatName(state, gift.from) + '.');
-      if (state.tribute.gifts.every(function (g) { return g.returned; })) beginPlay(state, state.tribute.leader);
+      if (state.tribute.gifts.every(function (g) { return g.returned; })) {
+        state.tribute.gifts.forEach(function (g) {
+          state.hands[g.from].push(g.returned);
+          state.hands[g.from] = sortCards(state.hands[g.from], state.level);
+          log(state, seatName(state, g.to) + ' returns ' + cardName(g.returned) + ' to ' + seatName(state, g.from) + '.');
+        });
+        beginPlay(state, state.tribute.leader);
+      } else log(state, seatName(state, seat) + ' has chosen a card to return.');
       return ok();
     }
     if (state.phase === 'handOver' && action.type === 'next') { startHand(state); return ok(); }
@@ -621,8 +627,13 @@
         payers: state.tribute.payers || [],
         jokerHolders: state.tribute.jokerHolders || [],
         leader: state.tribute.leader,
-        // the tribute card and the card returned are both shown face up to the whole table
-        gifts: state.tribute.gifts.map(function (g) { return { from: g.from, to: g.to, card: g.card, returned: g.returned || null }; })
+        // the tribute card and the card returned are both shown face up to the whole table;
+        // a return chosen while another is still pending stays hidden (ready: true) from all
+        // but the player who chose it, so every return is revealed at the same moment
+        gifts: state.tribute.gifts.map(function (g) {
+          var shown = g.returned && (state.phase !== 'return' || g.to === seat) ? g.returned : null;
+          return { from: g.from, to: g.to, card: g.card, returned: shown, ready: !!g.returned };
+        })
       } : null,
       // true until the first card of the hand is played
       fresh: state.phase === 'play' && state.hands.every(function (h) { return h.length === 27; }),
