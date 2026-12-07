@@ -386,3 +386,26 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 /* a return that is chosen but still face down (double tribute: all returns are revealed together) */
 .mini.blank.ready { color: #7fd1ff; font-weight: 700; border-style: solid; border-color: rgba(127, 209, 255, 0.7);
   background: repeating-linear-gradient(45deg, #1f3f5b 0 4px, #24506f 4px 8px); }
+
+/* ---- lobby: pick your seat, shown as the two teams ---- */
+.teamgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.teamcol { display: flex; flex-direction: column; gap: 8px; border-radius: 12px; padding: 6px; background: rgba(0,0,0,0.12); min-width: 0; }
+.teamcol.ours { box-shadow: inset 0 0 0 1.5px rgba(233,185,73,0.55); }
+.teamhead { display: flex; align-items: center; gap: 6px; padding: 2px 2px 0; }
+.teamhead .yours { font-size: 12px; color: var(--gold); font-weight: 700; }
+.seattile { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; padding: 10px 8px; border-radius: 10px;
+  background: rgba(0,0,0,0.25); border: 1.5px solid transparent; min-width: 0; }
+.seattile.mine { border-color: var(--gold); background: rgba(233,185,73,0.12); }
+.seattile.open { border: 1.5px dashed rgba(255,255,255,0.2); background: rgba(0,0,0,0.12); }
+.seattile .seatno { position: absolute; top: 6px; left: 8px; font-size: 10.5px; color: var(--ink-dim); letter-spacing: 0.04em; }
+.seattile .nm { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.seattile .sub { font-size: 12px; color: var(--ink-dim); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.seattile.mine .sub { color: var(--gold); font-weight: 700; }
+.seattile .ctl { display: flex; flex-direction: column; gap: 6px; width: 100%; margin-top: 4px; }
+.seattile .ctl .btn { width: 100%; }
+.seattile .meter { transform: scale(0.85); }
+.seatpic { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 20px; background: rgba(255,255,255,0.1); }
+.seatpic.t0 { background: rgba(111,195,255,0.25); color: var(--us); }
+.seatpic.t1 { background: rgba(255,157,122,0.25); color: var(--them); }
+.seatpic.empty { background: transparent; border: 1.5px dashed rgba(255,255,255,0.3); color: var(--ink-dim); font-weight: 400; }
+.swapask { border-color: var(--gold); background: rgba(233,185,73,0.14); }
