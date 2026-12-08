@@ -180,6 +180,30 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .quote { font-style: italic; }
 @media (prefers-reduced-motion: reduce) { .bubble.fresh { animation: none; } }
 
+/* ---- people's table talk (online rooms) ----
+   A person's bubble has a gold edge so it reads as said by a friend, not a computer. */
+.bubble.person { box-shadow: 0 0 0 2px var(--gold), 0 4px 14px rgba(0,0,0,0.35); font-size: 13.5px; }
+/* your own message: above your played cards, pointing down at you */
+.mine { position: relative; }
+.mine > .bubble { bottom: calc(100% + 2px); left: 50%; transform: translateX(-50%); max-width: min(72vw, 300px); }
+.mine > .bubble::before { bottom: -11px; left: 50%; margin-left: -6px; border-top-color: var(--card); }
+.iconbtn.talkbtn { background: rgba(233,185,73,0.22); }
+.overlay[data-kind=talk] { align-items: flex-end; padding: 12px; }
+.overlay[data-kind=talk] .sheet { max-height: 92%; gap: 8px; padding: 14px; }
+.overlay[data-kind=talk] h2 { font-size: 19px; }
+.talknote { margin: -4px 0 0; color: var(--ink-dim); font-size: 13px; }
+.talklog { display: flex; flex-direction: column; gap: 4px; background: rgba(0,0,0,0.22); border-radius: 10px; padding: 8px 10px; font-size: 13.5px; }
+.talkline b.t0 { color: var(--us); } .talkline b.t1 { color: var(--them); }
+.talkline:not(.person) { color: var(--ink-dim); font-style: italic; }
+.emojirow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.emo { border: 0; border-radius: 10px; background: rgba(255,255,255,0.1); font-size: 22px; min-height: 42px; }
+.presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.preset { border: 0; border-radius: 10px; background: rgba(255,255,255,0.1); color: var(--ink); font-size: 13px; font-weight: 700; padding: 7px 8px; min-height: 42px; text-align: left; line-height: 1.2; }
+.emo:active, .preset:active { background: var(--gold); color: #2a1e00; }
+.talkrow { display: flex; gap: 8px; }
+.talkrow .btn { min-height: 44px; padding: 10px 16px; }
+.talkhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
 /* ---- table effects: card motion, trick won, bombs, dealing, your turn ---- */
 .played { flex-direction: column; align-items: inherit; gap: 3px; }
 .seat.top .played, .mine .played { align-items: center; }

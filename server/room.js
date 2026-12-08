@@ -17,6 +17,7 @@ const G = require('../shared/engine');
 const B = require('../shared/bots');
 const T = require('../shared/banter');
 const C = require('../shared/characters');
+const Chat = require('../shared/chat');
 
 const BOT_NAMES = ['Bao', 'Mei', 'Lin', 'Jun'];
 
@@ -30,7 +31,7 @@ function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || k.charA
 function cleanName(n) { return String(n || 'Player').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Player'; }
 
 class Room {
-  constructor(data, host, opts) { this.data = data; this.host = host; this.botDelay = (opts && opts.botDelay) || 900; }
+  constructor(data, host, opts) { this.data = data; this.host = host; this.botDelay = (opts && opts.botDelay) || 900; this.chatTimes = {}; }
 
   seatOf(token) { return this.data.seats.findIndex((s) => s.type === 'human' && s.token === token); }
   isEmpty() { return Object.keys(this.data.players).length === 0; }
@@ -222,6 +223,16 @@ class Room {
       d.seats[m.seat] = C.seat(c.id);
       if (d.game) G.setBot(d.game, m.seat, d.seats[m.seat]);
       return this.advance();
+    }
+    // Table talk from a person: everyone in the room sees it, in the lobby and during the game.
+    // Presets and emoji come from a fixed list; typed text is cleaned and length-limited here.
+    if (m.t === 'chat') {
+      if (mySeat < 0) return;
+      const text = Chat.line(m);
+      if (!text) return;
+      if (!Chat.allow(this.chatTimes[token] || (this.chatTimes[token] = []), Date.now())) return this.fail(token, 'Easy there! Wait a moment before the next message.');
+      for (const t of Object.keys(d.players)) this.host.send(t, { t: 'say', seat: mySeat, text, person: true });
+      return;
     }
     if (m.t === 'restart') { if (isHost && d.game && d.game.phase === 'gameOver') this.startGame(); return; }
     if (d.game) return;

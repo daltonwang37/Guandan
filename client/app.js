@@ -4,13 +4,14 @@
 (function () {
   'use strict';
   var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio, T = window.GuandanBanter;
-  var C = window.GuandanCharacters, F = window.GuandanFaces;
+  var C = window.GuandanCharacters, F = window.GuandanFaces, Chat = window.GuandanChat;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
   var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0, seenTribute = 0;
   // Level names come from the bots module, so a new level shows up everywhere without changes here.
   function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || (k ? k.charAt(0).toUpperCase() + k.slice(1) : ''); }
-  var bubbles = {}, bubbleTimer = null; // seat -> { text, until }: computer players' table talk
+  var bubbles = {}, bubbleTimer = null; // seat -> { text, at, until, person }: table talk by each seat
+  var talkLog = []; // recent table talk in this room, oldest first: { seat, name, text, person, at }
 
   // ---------- table effects ----------
   // Animations use a negative delay worked out from when the event happened, so the table can
@@ -386,27 +387,81 @@
 
   // ---------- controllers ----------
   // ---------- table talk ----------
+  // Computer players chatter on their own (shared/banter.js); people in an online room send
+  // presets, emoji or a short typed message (shared/chat.js) that everyone at the table sees.
   function chatterOn() { return store('gd.quiet') !== '1'; }
-  // Called just before the view that goes with the line arrives, so it does not render itself.
+  function talkOn() { return store('gd.nochat') !== '1'; }
+  function seatName(s) {
+    var seat = (view && view.seats && view.seats[s]) || (room && room.seats && room.seats[s]);
+    if (!seat) return 'Seat ' + (s + 1);
+    return seat.name || (C.get(seat.char) || {}).name || 'Computer';
+  }
+  // A computer's line is called just before the view that goes with it arrives, so it does not
+  // render itself. A person's message comes on its own, so the caller redraws.
   function showSay(line) {
-    if (!line || !chatterOn()) return;
-    bubbles[line.seat] = { text: line.text, at: Date.now(), until: Date.now() + 4200 };
+    if (!line || !line.text || !(line.person ? talkOn() : chatterOn())) return false;
+    var now = Date.now();
+    bubbles[line.seat] = { text: line.text, at: now, until: now + (line.person ? 5500 : 4200), person: !!line.person };
+    talkLog.push({ seat: line.seat, name: seatName(line.seat), text: line.text, person: !!line.person, at: now });
+    if (talkLog.length > 30) talkLog.shift();
+    pruneBubbles();
+    return true;
+  }
+  // Each bubble goes away on its own clock; redraw when the next one is due to go.
+  function pruneBubbles() {
+    var now = Date.now(), next = Infinity;
+    Object.keys(bubbles).forEach(function (s) { if (bubbles[s].until <= now) delete bubbles[s]; else next = Math.min(next, bubbles[s].until); });
     clearTimeout(bubbleTimer);
-    bubbleTimer = setTimeout(function () { bubbles = {}; if (view) renderGame(); }, 4300);
+    if (next < Infinity) bubbleTimer = setTimeout(function () { pruneBubbles(); redrawTalk(); }, next - now + 60);
+  }
+  function redrawTalk() {
+    if (view && ctrl && (ctrl.mode === 'local' || (room && room.started))) renderGame();
+    else if (room && !room.started && ctrl && ctrl.mode === 'online') showLobby();
   }
   function bubbleFor(s) {
     var b = bubbles[s];
-    return b && b.until > Date.now() && view && s !== view.seat ? b : null;
+    return b && b.until > Date.now() && view && (s !== view.seat || b.person) ? b : null;
   }
-  function bubbleEl(b) { return h('div', { class: 'bubble' + (Date.now() - b.at < 400 ? ' fresh' : ''), role: 'status', text: b.text }); }
+  function bubbleEl(b) { return h('div', { class: 'bubble' + (b.person ? ' person' : '') + (Date.now() - b.at < 400 ? ' fresh' : ''), role: 'status', text: b.text }); }
   function chatterQuote() {
     var lines = Object.keys(bubbles).map(Number).filter(bubbleFor).map(function (s) {
-      return h('p', { class: 'quote' }, [faceEl(view.seats[s].char, 24), ' ' + view.seats[s].name + ' “' + bubbles[s].text + '”']);
+      return h('p', { class: 'quote' }, [faceEl(view.seats[s].char, 24), ' ' + (s === view.seat ? 'You' : view.seats[s].name) + ' “' + bubbles[s].text + '”']);
     });
     return lines.length ? h('div', null, lines) : null;
   }
+  function talkLines(n) {
+    var mine = room && room.you ? room.you.seat : view ? view.seat : -1;
+    return talkLog.slice(-n).map(function (l) {
+      return h('div', { class: 'talkline' + (l.person ? ' person' : '') }, [h('b', { class: 't' + (l.seat % 2), text: (l.seat === mine ? 'You' : seatName(l.seat)) + ' ' }), l.text]);
+    });
+  }
+  function sendTalk(m) {
+    if (!ctrl || ctrl.mode !== 'online') return;
+    if (!talkOn()) { store('gd.nochat', null); toast('Player chat is back on.'); }
+    m.t = 'chat'; ctrl.send(m); closeOverlay();
+  }
+  // The chat sheet: quick emoji, preset taunts and cheers, and a short message of your own.
+  function showTalk() {
+    var input = h('input', { type: 'text', id: 'talk-text', maxlength: String(Chat.MAX_LEN), placeholder: 'Type a message…', autocomplete: 'off', enterkeyhint: 'send', 'aria-label': 'Your message' });
+    function typed() { var t = Chat.clean(input.value); if (t) sendTalk({ text: t }); }
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); typed(); } });
+    var recent = talkLines(5);
+    overlay([
+      h('h2', { text: 'Say something to the table' }),
+      h('p', { class: 'talknote', text: 'Everyone in the room sees it. Keep it friendly!' }),
+      recent.length ? h('div', { class: 'talklog', id: 'talk-log' }, recent) : null,
+      h('div', { class: 'talkrow' }, [input, h('button', { class: 'btn primary', id: 'talk-send', text: 'Send', onclick: typed })]),
+      h('div', { class: 'emojirow' }, Chat.EMOJI.map(function (e, i) {
+        return h('button', { class: 'emo', text: e, 'aria-label': 'Send ' + e, onclick: function () { sendTalk({ emoji: i }); } });
+      })),
+      h('div', { class: 'presets' }, Chat.PRESETS.map(function (p, i) {
+        return h('button', { class: 'preset', id: 'talk-preset-' + i, text: p, onclick: function () { sendTalk({ preset: i }); } });
+      })),
+      h('button', { class: 'btn small', text: 'Close', onclick: closeOverlay })
+    ], 'talk');
+  }
 
-  function stopCtrl() { fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; groups = []; groupsKey = ''; closeOverlay(); }
+  function stopCtrl() { fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; talkLog = []; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; groups = []; groupsKey = ''; closeOverlay(); }
 
   // Computer players wait a little longer after a trick is won or a bomb goes off,
   // so the moment can be seen before the next card lands.
@@ -487,7 +542,7 @@
           if (room) rememberRoom(room.code, 'you ' + G.rankName(m.view.levels[G.team(m.view.seat)]) + ', them ' + G.rankName(m.view.levels[1 - G.team(m.view.seat)]));
           onView(m.view);
         }
-        else if (m.t === 'say') { showSay(m); }
+        else if (m.t === 'say') { if (showSay(m) && m.person) redrawTalk(); }
         else if (m.t === 'note') { toast(m.msg); }
         else if (m.t === 'error') {
           if (m.fatal) {
@@ -586,7 +641,13 @@
       ])
     ]) : null;
     var link = location.origin + location.pathname + '?room=' + room.code;
-    app.replaceChildren(h('div', { class: 'screen menu' }, [
+    var talk = me.seat >= 0 ? h('div', { class: 'panel talkpanel' }, [
+      h('div', { class: 'talkhead' }, [h('h2', { text: 'Table talk' }), h('button', { class: 'btn small primary', id: 'lobby-talk', text: '💬 Say something', onclick: showTalk })]),
+      talkLog.length ? h('div', { class: 'talklog', id: 'lobby-talk-log' }, talkLines(4)) : h('p', { class: 'note', text: 'Cheer, tease or say hi. Everyone in the room sees it.' })
+    ]) : null;
+    // keep the chat sheet (and any toast) open when the lobby changes underneath it
+    var keepOpen = [].slice.call(app.querySelectorAll('.overlay[data-kind="talk"], .toast'));
+    app.replaceChildren.apply(app, [h('div', { class: 'screen menu' }, [
       h('div', { class: 'panel' }, [
         h('p', { text: 'Room code' }),
         h('div', { class: 'code', id: 'room-code-show', text: room.code }),
@@ -601,9 +662,10 @@
         h('p', { text: 'Each column is a team, and your partner sits across from you. Tap Sit here to move, or ask someone to swap. Empty seats get a surprise computer player at the start.' }),
         h('div', { class: 'teamgrid' }, cols)
       ]),
+      talk,
       me.isHost ? h('button', { class: 'btn primary', id: 'start-room', text: 'Start game', onclick: function () { ctrl.send({ t: 'start' }); } })
         : h('p', { class: 'note', text: 'Waiting for the host to start the game.' })
-    ].concat(roomExits(false))));
+    ].concat(roomExits(false)))].concat(keepOpen));
   }
 
   // ---------- table ----------
@@ -919,6 +981,7 @@
         h('div', { class: 'team them' + (v.levelTeam !== myTeam ? ' declarer' : ''), title: 'Opponents level' }, ['Them ', h('b', { text: G.rankName(v.levels[1 - myTeam]) })]),
         h('div', { class: 'mid' }, ['Hand ' + v.handNo + ' · level ', h('strong', { text: lv }), h('br'), h('span', { text: 'wild ' }), h('strong', { text: lv + '♥' })]),
         v.tribute ? h('button', { class: 'iconbtn tribbtn' + (v.tribute.anti ? ' anti' : ''), id: 'trib-btn', 'aria-label': v.tribute.anti ? 'Anti-tribute this hand' : 'Tribute cards this hand', text: v.tribute.anti ? '抗' : '贡', onclick: showTributeInfo }) : null,
+        ctrl.mode === 'online' ? h('button', { class: 'iconbtn talkbtn', id: 'talk-btn', 'aria-label': 'Chat with the table', text: '💬', onclick: showTalk }) : null,
         soundBtn(),
         h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
       ]),
@@ -927,6 +990,7 @@
         seatEl(top, 'top', W * 0.8),
         h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
         h('div', { class: 'mine' }, [
+          bubbleFor(me) ? bubbleEl(bubbleFor(me)) : null,
           playedEl(v.lastAct[me], v.trick && v.trick.last && v.trick.last.seat === me, W * 0.8, me, 'bottom'),
           h('div', { class: 'status' + (you ? ' you' : '') + (waitTeam >= 0 ? ' wait t' + waitTeam : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
         ])
@@ -1260,8 +1324,15 @@
         store('gd.twocolor', fourColor() ? '1' : null); renderGame(); showGameMenu();
       } }),
       h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
-        store('gd.quiet', chatterOn() ? '1' : null); if (!chatterOn()) bubbles = {}; showGameMenu();
+        store('gd.quiet', chatterOn() ? '1' : null);
+        if (!chatterOn()) Object.keys(bubbles).forEach(function (s) { if (!bubbles[s].person) delete bubbles[s]; });
+        showGameMenu();
       } }),
+      ctrl.mode === 'online' ? h('button', { class: 'btn', id: 'btn-talk-toggle', text: 'Player chat: ' + (talkOn() ? 'on' : 'off'), onclick: function () {
+        store('gd.nochat', talkOn() ? '1' : null);
+        if (!talkOn()) Object.keys(bubbles).forEach(function (s) { if (bubbles[s].person) delete bubbles[s]; });
+        showGameMenu();
+      } }) : null,
     ].concat(ctrl.mode === 'local' ? [h('button', { class: 'btn', text: 'Save and go to menu', onclick: function () { ctrl.leave(); } })] : roomExits(true))
       .concat([h('button', { class: 'btn primary', text: 'Back to the table', onclick: closeOverlay })]));
   }
