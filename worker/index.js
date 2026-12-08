@@ -3,9 +3,11 @@
  * room to its own Durable Object, which holds the game and the players' WebSockets.
  * Sockets use the hibernation API and timers use alarms, so an idle room costs nothing.
  * A room's state stays in Durable Object storage until the host closes it.
+ * Player stats (people in online rooms, by name) live in one more Durable Object, GuandanStats.
  */
 import { DurableObject } from 'cloudflare:workers';
 import roomLib from '../server/room.js';
+import statsLib from '../shared/stats.js';
 
 const { Room, newRoomData, randomCode, validToken, validCode } = roomLib;
 const json = (o, status) => new Response(JSON.stringify(o), { status: status || 200, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -22,6 +24,7 @@ export default {
       }
       return json({ error: 'busy' }, 503);
     }
+    if (url.pathname === '/stats') return statsStub(env).fetch('https://stats/list');
     if (url.pathname === '/ws') {
       const code = (url.searchParams.get('room') || '').toUpperCase();
       if (!validCode(code) || request.headers.get('Upgrade') !== 'websocket') return new Response('Bad request', { status: 400 });
@@ -30,6 +33,8 @@ export default {
     return env.ASSETS.fetch(request);
   }
 };
+
+const statsStub = (env) => env.STATS.get(env.STATS.idFromName('all'));
 
 export class GuandanRoom extends DurableObject {
   constructor(ctx, env) {
@@ -48,6 +53,7 @@ export class GuandanRoom extends DurableObject {
       online(token) { return self.sockets(token).length > 0; },
       kickOthers(token) { self.sockets(token).forEach((ws) => { if (ws !== self.current) { try { ws.close(1000, 'replaced'); } catch (e) {} } }); },
       changed() { self.dirty = true; },
+      stats(list) { (self.statsOut || (self.statsOut = [])).push(...list); },
       destroy() { self.gone = true; }
     });
     return this.room;
@@ -55,6 +61,11 @@ export class GuandanRoom extends DurableObject {
 
   // Persist after each event so the object can be evicted from memory at any time.
   async flush() {
+    if (this.statsOut) {
+      const list = this.statsOut; this.statsOut = null;
+      // stats are a bonus: a failure here must never get in the way of the game
+      try { await statsStub(this.env).fetch('https://stats/add', { method: 'POST', body: JSON.stringify(list) }); } catch (e) {}
+    }
     if (this.gone) {
       this.ctx.getWebSockets().forEach((ws) => { try { ws.close(1000, 'room closed'); } catch (e) {} });
       await this.ctx.storage.deleteAlarm();
@@ -114,5 +125,29 @@ export class GuandanRoom extends DurableObject {
     const room = await this.load(data.code);
     room.onWake();
     await this.flush();
+  }
+}
+
+// All-time stats for people who play in online rooms, one record per name (see shared/stats.js).
+export class GuandanStats extends DurableObject {
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === '/add' && request.method === 'POST') {
+      let list; try { list = JSON.parse(await request.text()); } catch (e) { return new Response('bad', { status: 400 }); }
+      if (!Array.isArray(list)) return new Response('bad', { status: 400 });
+      const now = Date.now();
+      for (const e of list.slice(0, 16)) {
+        const k = e && statsLib.key(e.name);
+        if (!k || !e.d) continue;
+        const id = 'p:' + k;
+        await this.ctx.storage.put(id, statsLib.merge(await this.ctx.storage.get(id), e, now));
+      }
+      return new Response('ok');
+    }
+    if (url.pathname === '/list') {
+      const all = await this.ctx.storage.list({ prefix: 'p:', limit: 2000 });
+      return json({ players: [...all.values()] });
+    }
+    return new Response('Not found', { status: 404 });
   }
 }

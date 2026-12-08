@@ -4,13 +4,14 @@
 (function () {
   'use strict';
   var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio, T = window.GuandanBanter;
-  var C = window.GuandanCharacters, F = window.GuandanFaces;
+  var C = window.GuandanCharacters, F = window.GuandanFaces, Chat = window.GuandanChat;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
   var selected = {}, hintIdx = -1, hintList = null, dismissedResult = 0, seenTribute = 0;
   // Level names come from the bots module, so a new level shows up everywhere without changes here.
   function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || (k ? k.charAt(0).toUpperCase() + k.slice(1) : ''); }
-  var bubbles = {}, bubbleTimer = null; // seat -> { text, until }: computer players' table talk
+  var bubbles = {}, bubbleTimer = null; // seat -> { text, at, until, person }: table talk by each seat
+  var talkLog = []; // recent table talk in this room, oldest first: { seat, name, text, person, at }
 
   // ---------- table effects ----------
   // Animations use a negative delay worked out from when the event happened, so the table can
@@ -355,6 +356,7 @@
         var c = code.value.trim().toUpperCase(); if (c.length !== 4) return toast('Enter the 4-letter room code.');
         startOnline({ t: 'join', code: c, name: getName() });
       } })]));
+      online.appendChild(h('button', { class: 'btn', id: 'stats-menu', text: '📊 Player stats', onclick: showStats }));
       var mine = myRooms();
       if (mine.length) {
         online.appendChild(h('p', { class: 'note', text: 'Your rooms (kept until the host closes them)' }));
@@ -365,6 +367,104 @@
     });
     var last = store('gd.room');
     if (last && !showMenu.triedRejoin) { showMenu.triedRejoin = true; probeServer(function (ok) { if (ok) startOnline({ t: 'join', code: last, name: getName(), quiet: true }); }); }
+  }
+
+  // ---------- player stats (online rooms only, kept by name on the server) ----------
+  function statKey(n) { return String(n || '').trim().replace(/\s+/g, ' ').toLowerCase(); }
+  function loadStats(cb) {
+    fetch('stats', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { cb(j && Array.isArray(j.players) ? j.players : null); }).catch(function () { cb(null); });
+  }
+  function pct(a, b) { return b ? Math.round(100 * a / b) + '%' : '–'; }
+  function per(a, b) { return b ? (Math.round(10 * a / b) / 10).toFixed(1) : '–'; }
+  var STAT_ROWS = [
+    ['Games', [
+      ['Games finished', function (r) { return r.games || 0; }],
+      ['Games won', function (r) { return (r.wins || 0) + ' (' + pct(r.wins || 0, r.games) + ')'; }]]],
+    ['Hands', [
+      ['Hands played', function (r) { return r.hands || 0; }],
+      ['Hands won by your team', function (r) { return (r.handsWon || 0) + ' (' + pct(r.handsWon || 0, r.hands) + ')'; }],
+      ['Finished 1st / 2nd / 3rd / 4th', function (r) { return [r.first, r.second, r.third, r.last].map(function (x) { return x || 0; }).join(' / '); }],
+      ['Double wins (双上, 1st and 2nd)', function (r) { return r.doubleWins || 0; }],
+      ['Levels gained', function (r) { return r.levelsUp || 0; }]]],
+    ['Cards dealt', [
+      ['Big jokers', function (r) { return r.bj || 0; }],
+      ['Small jokers', function (r) { return r.sj || 0; }],
+      ['Jokers per hand', function (r) { return per((r.bj || 0) + (r.sj || 0), r.hands); }],
+      ['Red level cards (wild)', function (r) { return r.wilds || 0; }],
+      ['Dealt all four jokers', function (r) { return r.fourJokers || 0; }]]],
+    ['Bombs', [
+      ['Bombs played', function (r) { return r.bombs || 0; }],
+      ['Bombs per hand', function (r) { return per(r.bombs || 0, r.hands); }],
+      ['Straight flushes', function (r) { return r.sf || 0; }],
+      ['Joker bombs', function (r) { return r.jokerBombs || 0; }],
+      ['Biggest bomb', function (r) { return r.bigBomb ? r.bigBomb + ' cards' : '–'; }]]],
+    ['Tribute', [
+      ['Tribute paid (贡)', function (r) { return r.tribPaid || 0; }],
+      ['Tribute received', function (r) { return r.tribGot || 0; }],
+      ['Anti-tribute (抗贡)', function (r) { return r.antiTrib || 0; }]]],
+    ['Level A', [
+      ['Tries at A', function (r) { return r.aTries || 0; }],
+      ['Passed A', function (r) { return r.aPassed || 0; }],
+      ['Failed at A', function (r) { return r.aFails || 0; }]]]
+  ];
+  function statTable(cols) {
+    // cols: [{ head, rec }]
+    var kids = [];
+    STAT_ROWS.forEach(function (sec) {
+      kids.push(h('tr', { class: 'sechead' }, [h('th', { text: sec[0] })].concat(cols.map(function (c) { return h('th', { text: c.head }); }))));
+      sec[1].forEach(function (row) {
+        kids.push(h('tr', null, [h('td', { text: row[0] })].concat(cols.map(function (c) { return h('td', { class: 'num', text: c.rec ? String(row[1](c.rec)) : '–' }); }))));
+      });
+    });
+    return h('table', { class: 'stattable' }, kids);
+  }
+  var statsBack = null;
+  function showPlayerStats(name, players, back) {
+    var k = statKey(name), all = (players || []).filter(function (p) { return statKey(p.name) === k; })[0];
+    var game = room && room.started && room.stats ? room.stats[k] : null;
+    var cols = [];
+    if (game) cols.push({ head: 'This game', rec: game });
+    cols.push({ head: 'All time', rec: all });
+    var none = !all && !game;
+    overlay([
+      h('h2', { text: '📊 ' + ((all || game || {}).name || name) }),
+      none ? h('p', { text: 'No stats for ' + name + ' yet. They start counting once a hand ends in an online room.' }) : statTable(cols),
+      all && all.since ? h('p', { class: 'note', text: 'Tracked since ' + new Date(all.since).toLocaleDateString() + (game ? '. All time counts finished hands only.' : '.') }) : null,
+      back ? h('button', { class: 'btn', text: 'All players', onclick: back }) : null,
+      h('button', { class: 'btn primary', text: view ? 'Back to the table' : 'Close', onclick: closeOverlay })
+    ], 'stats');
+  }
+  function showStatsFor(name) {
+    overlay([h('h2', { text: '📊 ' + name }), h('p', { text: 'Loading stats…' })], 'stats');
+    loadStats(function (players) { if (app.querySelector('.overlay[data-kind=stats]')) showPlayerStats(name, players || [], null); });
+  }
+  function showStats() {
+    overlay([h('h2', { text: '📊 Player stats' }), h('p', { text: 'Loading stats…' })], 'stats');
+    loadStats(function (players) {
+      if (!app.querySelector('.overlay[data-kind=stats]')) return;
+      if (!players) return overlay([h('h2', { text: '📊 Player stats' }), h('p', { text: 'Could not reach the game server. Try again in a moment.' }), h('button', { class: 'btn primary', text: 'Close', onclick: closeOverlay })], 'stats');
+      var me = statKey(store('gd.name'));
+      var here = room && room.seats ? room.seats.filter(function (s) { return s.type === 'human'; }).map(function (s) { return statKey(s.name); }) : [];
+      players.sort(function (a, b) {
+        var ha = here.indexOf(statKey(a.name)) >= 0, hb = here.indexOf(statKey(b.name)) >= 0;
+        return (hb - ha) || ((b.hands || 0) - (a.hands || 0)) || String(a.name).localeCompare(b.name);
+      });
+      var rows = players.map(function (p) {
+        var k = statKey(p.name);
+        return h('button', { class: 'statrow' + (k === me ? ' me' : '') + (here.indexOf(k) >= 0 ? ' here' : ''), onclick: function () { showPlayerStats(p.name, players, showStats); } }, [
+          h('b', { class: 'nm', text: p.name + (k === me ? ' (you)' : '') }),
+          h('span', { class: 'sub', text: (p.wins || 0) + '/' + (p.games || 0) + ' games won · ' + (p.hands || 0) + ' hands · 💣 ' + (p.bombs || 0) + ' · 🃏 ' + per((p.bj || 0) + (p.sj || 0), p.hands) + ' jokers a hand' })
+        ]);
+      });
+      overlay([
+        h('h2', { text: '📊 Player stats' }),
+        h('p', { text: 'People in online rooms, counted by the name they play under. Computers and solo games are not counted.' }),
+        rows.length ? h('div', { class: 'statlist' }, rows) : h('p', { class: 'note', text: 'Nobody yet. Stats start once a hand ends in an online room.' }),
+        h('p', { class: 'note', text: 'Names are not accounts: anyone who plays as the same name (capitals and spaces ignored) adds to the same stats.' }),
+        h('button', { class: 'btn primary', text: view ? 'Back to the table' : 'Close', onclick: closeOverlay })
+      ], 'stats');
+    });
   }
 
   function showRules() {
@@ -386,27 +486,81 @@
 
   // ---------- controllers ----------
   // ---------- table talk ----------
+  // Computer players chatter on their own (shared/banter.js); people in an online room send
+  // presets, emoji or a short typed message (shared/chat.js) that everyone at the table sees.
   function chatterOn() { return store('gd.quiet') !== '1'; }
-  // Called just before the view that goes with the line arrives, so it does not render itself.
+  function talkOn() { return store('gd.nochat') !== '1'; }
+  function seatName(s) {
+    var seat = (view && view.seats && view.seats[s]) || (room && room.seats && room.seats[s]);
+    if (!seat) return 'Seat ' + (s + 1);
+    return seat.name || (C.get(seat.char) || {}).name || 'Computer';
+  }
+  // A computer's line is called just before the view that goes with it arrives, so it does not
+  // render itself. A person's message comes on its own, so the caller redraws.
   function showSay(line) {
-    if (!line || !chatterOn()) return;
-    bubbles[line.seat] = { text: line.text, at: Date.now(), until: Date.now() + 4200 };
+    if (!line || !line.text || !(line.person ? talkOn() : chatterOn())) return false;
+    var now = Date.now();
+    bubbles[line.seat] = { text: line.text, at: now, until: now + (line.person ? 5500 : 4200), person: !!line.person };
+    talkLog.push({ seat: line.seat, name: seatName(line.seat), text: line.text, person: !!line.person, at: now });
+    if (talkLog.length > 30) talkLog.shift();
+    pruneBubbles();
+    return true;
+  }
+  // Each bubble goes away on its own clock; redraw when the next one is due to go.
+  function pruneBubbles() {
+    var now = Date.now(), next = Infinity;
+    Object.keys(bubbles).forEach(function (s) { if (bubbles[s].until <= now) delete bubbles[s]; else next = Math.min(next, bubbles[s].until); });
     clearTimeout(bubbleTimer);
-    bubbleTimer = setTimeout(function () { bubbles = {}; if (view) renderGame(); }, 4300);
+    if (next < Infinity) bubbleTimer = setTimeout(function () { pruneBubbles(); redrawTalk(); }, next - now + 60);
+  }
+  function redrawTalk() {
+    if (view && ctrl && (ctrl.mode === 'local' || (room && room.started))) renderGame();
+    else if (room && !room.started && ctrl && ctrl.mode === 'online') showLobby();
   }
   function bubbleFor(s) {
     var b = bubbles[s];
-    return b && b.until > Date.now() && view && s !== view.seat ? b : null;
+    return b && b.until > Date.now() && view && (s !== view.seat || b.person) ? b : null;
   }
-  function bubbleEl(b) { return h('div', { class: 'bubble' + (Date.now() - b.at < 400 ? ' fresh' : ''), role: 'status', text: b.text }); }
+  function bubbleEl(b) { return h('div', { class: 'bubble' + (b.person ? ' person' : '') + (Date.now() - b.at < 400 ? ' fresh' : ''), role: 'status', text: b.text }); }
   function chatterQuote() {
     var lines = Object.keys(bubbles).map(Number).filter(bubbleFor).map(function (s) {
-      return h('p', { class: 'quote' }, [faceEl(view.seats[s].char, 24), ' ' + view.seats[s].name + ' “' + bubbles[s].text + '”']);
+      return h('p', { class: 'quote' }, [faceEl(view.seats[s].char, 24), ' ' + (s === view.seat ? 'You' : view.seats[s].name) + ' “' + bubbles[s].text + '”']);
     });
     return lines.length ? h('div', null, lines) : null;
   }
+  function talkLines(n) {
+    var mine = room && room.you ? room.you.seat : view ? view.seat : -1;
+    return talkLog.slice(-n).map(function (l) {
+      return h('div', { class: 'talkline' + (l.person ? ' person' : '') }, [h('b', { class: 't' + (l.seat % 2), text: (l.seat === mine ? 'You' : seatName(l.seat)) + ' ' }), l.text]);
+    });
+  }
+  function sendTalk(m) {
+    if (!ctrl || ctrl.mode !== 'online') return;
+    if (!talkOn()) { store('gd.nochat', null); toast('Player chat is back on.'); }
+    m.t = 'chat'; ctrl.send(m); closeOverlay();
+  }
+  // The chat sheet: quick emoji, preset taunts and cheers, and a short message of your own.
+  function showTalk() {
+    var input = h('input', { type: 'text', id: 'talk-text', maxlength: String(Chat.MAX_LEN), placeholder: 'Type a message…', autocomplete: 'off', enterkeyhint: 'send', 'aria-label': 'Your message' });
+    function typed() { var t = Chat.clean(input.value); if (t) sendTalk({ text: t }); }
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); typed(); } });
+    var recent = talkLines(5);
+    overlay([
+      h('h2', { text: 'Say something to the table' }),
+      h('p', { class: 'talknote', text: 'Everyone in the room sees it. Keep it friendly!' }),
+      recent.length ? h('div', { class: 'talklog', id: 'talk-log' }, recent) : null,
+      h('div', { class: 'talkrow' }, [input, h('button', { class: 'btn primary', id: 'talk-send', text: 'Send', onclick: typed })]),
+      h('div', { class: 'emojirow' }, Chat.EMOJI.map(function (e, i) {
+        return h('button', { class: 'emo', text: e, 'aria-label': 'Send ' + e, onclick: function () { sendTalk({ emoji: i }); } });
+      })),
+      h('div', { class: 'presets' }, Chat.PRESETS.map(function (p, i) {
+        return h('button', { class: 'preset', id: 'talk-preset-' + i, text: p, onclick: function () { sendTalk({ preset: i }); } });
+      })),
+      h('button', { class: 'btn small', text: 'Close', onclick: closeOverlay })
+    ], 'talk');
+  }
 
-  function stopCtrl() { fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
+  function stopCtrl() { fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; talkLog = []; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; groups = []; groupsKey = ''; closeOverlay(); }
 
   // Computer players wait a little longer after a trick is won or a bomb goes off,
   // so the moment can be seen before the next card lands.
@@ -487,7 +641,7 @@
           if (room) rememberRoom(room.code, 'you ' + G.rankName(m.view.levels[G.team(m.view.seat)]) + ', them ' + G.rankName(m.view.levels[1 - G.team(m.view.seat)]));
           onView(m.view);
         }
-        else if (m.t === 'say') { showSay(m); }
+        else if (m.t === 'say') { if (showSay(m) && m.person) redrawTalk(); }
         else if (m.t === 'note') { toast(m.msg); }
         else if (m.t === 'error') {
           if (m.fatal) {
@@ -552,6 +706,7 @@
           if (!asked) toast('Asked ' + s.name + ' to swap seats with you.');
         } }));
       }
+      if (s.type === 'human') controls.push(h('button', { class: 'btn small', id: 'stats-' + i, text: '📊 Stats', 'aria-label': 'Stats for ' + s.name, onclick: function () { showStatsFor(s.name); } }));
       if (s.type !== 'human' && me.isHost) controls.push(h('button', { class: 'btn small', id: 'seat-pick-' + i, text: c ? 'Change' : 'Add computer', 'aria-label': (c ? 'Change' : 'Add') + ' computer player in seat ' + (i + 1), onclick: function () {
         pickCharacter({ heading: 'Seat ' + (i + 1) + ' · ' + (i % 2 === 0 ? 'Team A' : 'Team B'), current: c && c.id, taken: taken.filter(function (id) { return !c || id !== c.id; }), allowOpen: s.type === 'bot' }, function (id) {
           closeOverlay();
@@ -586,7 +741,13 @@
       ])
     ]) : null;
     var link = location.origin + location.pathname + '?room=' + room.code;
-    app.replaceChildren(h('div', { class: 'screen menu' }, [
+    var talk = me.seat >= 0 ? h('div', { class: 'panel talkpanel' }, [
+      h('div', { class: 'talkhead' }, [h('h2', { text: 'Table talk' }), h('button', { class: 'btn small primary', id: 'lobby-talk', text: '💬 Say something', onclick: showTalk })]),
+      talkLog.length ? h('div', { class: 'talklog', id: 'lobby-talk-log' }, talkLines(4)) : h('p', { class: 'note', text: 'Cheer, tease or say hi. Everyone in the room sees it.' })
+    ]) : null;
+    // keep the chat or stats sheet (and any toast) open when the lobby changes underneath it
+    var keepOpen = [].slice.call(app.querySelectorAll('.overlay[data-kind="talk"], .overlay[data-kind=stats], .toast'));
+    app.replaceChildren.apply(app, [h('div', { class: 'screen menu' }, [
       h('div', { class: 'panel' }, [
         h('p', { text: 'Room code' }),
         h('div', { class: 'code', id: 'room-code-show', text: room.code }),
@@ -601,9 +762,10 @@
         h('p', { text: 'Each column is a team, and your partner sits across from you. Tap Sit here to move, or ask someone to swap. Empty seats get a surprise computer player at the start.' }),
         h('div', { class: 'teamgrid' }, cols)
       ]),
+      talk,
       me.isHost ? h('button', { class: 'btn primary', id: 'start-room', text: 'Start game', onclick: function () { ctrl.send({ t: 'start' }); } })
         : h('p', { class: 'note', text: 'Waiting for the host to start the game.' })
-    ].concat(roomExits(false))));
+    ].concat(roomExits(false)))].concat(keepOpen));
   }
 
   // Joined after the deal: pick a computer player to take over. You get its cards, its partner
@@ -643,7 +805,7 @@
     else {
       e.appendChild(h('span', { class: 'idx' + (joker ? ' jk' : '') }, [h('span', { class: 'r' + (rank === '10' ? ' ten' : ''), text: joker ? (c.rank === G.BJ ? 'BIG' : 'SML') : rank }), h('span', { class: 's', text: suit })]));
       e.appendChild(h('span', { class: 'pip', text: suit }));
-      if (wild) e.appendChild(h('span', { class: 'lv', text: 'WILD' }));
+      if (wild) e.appendChild(h('span', { class: 'wildtag', text: 'WILD' }));
       else if (!joker && c.rank === level) e.appendChild(h('span', { class: 'lv', text: 'LV', title: 'Level card' }));
     }
     e.setAttribute('aria-label', G.cardName(c) + (wild ? ', wild' : ''));
@@ -701,7 +863,9 @@
     var place = view.finished.indexOf(s);
     var took = fx.linger && fx.linger.seat === s && fx.linger.until > Date.now();
     var turn = view.phase === 'play' && view.turn === s && place < 0;
-    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (turn ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') }, [
+    var tappable = ctrl && ctrl.mode === 'online' && seat.type === 'human';
+    var p = h('div', { class: 'plate t' + (G.team(s) === myTeam ? 0 : 1) + (turn ? ' turn' : '') + (took ? ' took' : '') + (seat.connected === false ? ' off' : '') + (tappable ? ' tap' : ''),
+      onclick: tappable ? function () { showStatsFor(seat.name); } : null, 'aria-label': tappable ? seat.name + ': tap for stats' : null }, [
       turn ? h('span', { class: 'turnmark', 'aria-hidden': 'true', text: '⏳' }) : null,
       turn ? h('span', { class: 'turntag', text: seat.type === 'human' ? 'THEIR TURN' : 'THINKING' }) : null,
       seat.type === 'bot' ? faceEl(seat.char, big() ? 30 : 26, 'pf') : null,
@@ -759,6 +923,7 @@
       fx.tribDone = { hand: v.handNo, at: Date.now() };
       setTimeout(function () { if (view && view.handNo === fx.tribDone.hand) renderGame(); }, STAGE_MS + 50);
     }
+    syncGroups(prev, v);
     // keep only selections still in hand
     var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
     Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
@@ -937,13 +1102,17 @@
       // (a real tribute is shown face up on the table instead)
       info = tributeSummary(v);
     }
+    // say plainly when the selection uses the wild, so it is never played by accident
+    var usesWild = v.phase === 'play' && sel.some(function (c) { return G.isWild(c, v.level); });
 
+    var gact = !ret && v.hand.length ? groupAction(sel) : '';
     var game = h('div', { class: 'screen' + (big() ? ' bigcards' : '') + (fourColor() ? ' four' : ''), id: 'game' }, [
       h('div', { class: 'score' }, [
         h('div', { class: 'team us' + (v.levelTeam === myTeam ? ' declarer' : ''), title: 'Your team level' }, ['Us ', h('b', { text: G.rankName(v.levels[myTeam]) })]),
         h('div', { class: 'team them' + (v.levelTeam !== myTeam ? ' declarer' : ''), title: 'Opponents level' }, ['Them ', h('b', { text: G.rankName(v.levels[1 - myTeam]) })]),
         h('div', { class: 'mid' }, ['Hand ' + v.handNo + ' · level ', h('strong', { text: lv }), h('br'), h('span', { text: 'wild ' }), h('strong', { text: lv + '♥' })]),
         v.tribute ? h('button', { class: 'iconbtn tribbtn' + (v.tribute.anti ? ' anti' : ''), id: 'trib-btn', 'aria-label': v.tribute.anti ? 'Anti-tribute this hand' : 'Tribute cards this hand', text: v.tribute.anti ? '抗' : '贡', onclick: showTributeInfo }) : null,
+        ctrl.mode === 'online' ? h('button', { class: 'iconbtn talkbtn', id: 'talk-btn', 'aria-label': 'Chat with the table', text: '💬', onclick: showTalk }) : null,
         soundBtn(),
         h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
       ]),
@@ -952,13 +1121,15 @@
         seatEl(top, 'top', W * 0.8),
         h('div', { class: 'sides' }, [seatEl(left, 'left', W / 2 - 8), seatEl(right, 'right', W / 2 - 8)]),
         h('div', { class: 'mine' }, [
+          bubbleFor(me) ? bubbleEl(bubbleFor(me)) : null,
           playedEl(v.lastAct[me], v.trick && v.trick.last && v.trick.last.seat === me, W * 0.8, me, 'bottom'),
           h('div', { class: 'status' + (you ? ' you' : '') + (waitTeam >= 0 ? ' wait t' + waitTeam : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
         ])
       ]),
-      h('div', { class: 'handbar' }, [
+      h('div', { class: 'handbar' + (gact ? ' hasgrp' : '') }, [
         v.phase === 'play' && v.counts[me] > 0 && v.counts[me] <= 7 && v.finished.indexOf(me) < 0 ? h('span', { class: 'mycnt' }, ['You ', cntEl(v.counts[me], false)]) : null,
-        h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
+        h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo' }, usesWild ? [info + ' · ', h('span', { class: 'wnote', text: 'uses wild ' + lv + '♥' })] : [info]),
+        gact ? h('button', { class: 'grpbtn', id: 'btn-group', text: gact === 'group' ? 'Group' : 'Ungroup', 'aria-label': gact === 'group' ? 'Group the selected cards' : 'Ungroup these cards', onclick: function () { doGroup(sel); } }) : null,
         h('button', { class: 'zoombtn' + (zoom > 1.01 ? ' on' : ''), id: 'btn-zoom', 'aria-label': zoom > 1.01 ? 'Zoom out to see your whole hand' : 'Zoom in on your cards', text: zoom > 1.01 ? '1×' : '🔍', onclick: function () { setZoom(zoom > 1.01 ? 1 : 1.7); } })
       ]),
       handWrapEl(W, ret, myTurn),
@@ -968,7 +1139,7 @@
       ]) : h('div', { class: 'actions' }, [
         h('button', { class: 'btn', id: 'btn-pass', text: 'Pass', disabled: myTurn && currentToBeat() ? null : '', onclick: function () { selected = {}; ctrl.act({ type: 'pass' }); } }),
         h('button', { class: 'btn', id: 'btn-hint', text: sel.length && !myTurn ? 'Clear' : 'Hint', disabled: v.phase === 'play' && v.hand.length ? null : '', onclick: myTurn ? doHint : function () { selected = {}; renderGame(); } }),
-        h('button', { class: 'btn primary', id: 'btn-play', text: 'Play', disabled: myTurn && legal.length ? null : '', onclick: function () { doPlay(sel, legal); } })
+        h('button', { class: 'btn primary' + (usesWild ? ' usewild' : ''), id: 'btn-play', 'aria-label': usesWild ? 'Play, using your wild card' : null, disabled: myTurn && legal.length ? null : '', onclick: function () { doPlay(sel, legal); } }, usesWild ? ['Play', h('span', { class: 'wtag', text: 'WILD' })] : ['Play'])
       ])
     ]);
     var ov = [].slice.call(app.querySelectorAll('.overlay, .toast, .fxlayer'));
@@ -982,6 +1153,59 @@
     }
     zoomTip();
   }
+
+  // ---------- card groups ----------
+  // Select cards and tap Group to pull them into their own column on the left of your hand (a bomb or
+  // straight flush you are saving, say). Tapping a grouped card selects the whole group. Groups belong
+  // to this phone only: they are kept in localStorage for this room, seat and hand, so a reload or a
+  // reconnect keeps them, and they end with the hand.
+  var groups = [], groupsKey = '';
+  function groupsKeyFor(v) { return (room && room.code ? room.code : 'solo') + ':' + v.seat + ':' + v.handNo; }
+  function saveGroups() {
+    if (!view) return;
+    store('gd.groups', groups.length ? JSON.stringify({ k: groupsKey, snap: view.hand.map(function (c) { return c.id; }), g: groups }) : null);
+  }
+  // Called with every new view: load groups for a new hand (or after a reload), drop cards that left the hand.
+  function syncGroups(prev, v) {
+    var key = groupsKeyFor(v), inHand = {};
+    v.hand.forEach(function (c) { inHand[c.id] = 1; });
+    if (key !== groupsKey || !prev) {
+      groupsKey = key; groups = [];
+      var saved = null; try { saved = JSON.parse(store('gd.groups') || 'null'); } catch (e) { saved = null; }
+      if (saved && saved.k === key && saved.g) {
+        // the same room, seat and hand number could still be a new deal (a new solo game): card ids repeat
+        // every deal, so only trust the save if this hand is the saved hand (give or take a tribute card)
+        var snap = {}; (saved.snap || []).forEach(function (id) { snap[id] = 1; });
+        var fresh = v.hand.filter(function (c) { return !snap[c.id]; }).length;
+        if (fresh <= 1) groups = saved.g;
+      }
+    }
+    var before = JSON.stringify(groups);
+    groups = groups.map(function (g) { return g.filter(function (id) { return inHand[id]; }); }).filter(function (g) { return g.length > 1; });
+    if (JSON.stringify(groups) !== before || !prev) saveGroups();
+  }
+  // order inside a group: natural rank (so a straight reads in order), the wild last, then suit
+  function cardOrder(c, level) { return (G.isWild(c, level) ? 99 : c.rank) * 8 + 'SHCDJ'.indexOf(c.suit); }
+  function groupOf(id) { for (var i = 0; i < groups.length; i++) if (groups[i].indexOf(id) >= 0) return i; return -1; }
+  // What the Group button does for the cards selected now: 'group', 'ungroup' or nothing.
+  function groupAction(sel) {
+    if (sel.length < 2 && !(sel.length === 1 && groupOf(sel[0].id) >= 0)) return '';
+    var ids = {}; sel.forEach(function (c) { ids[c.id] = 1; });
+    var whole = sel.every(function (c) { var g = groupOf(c.id); return g >= 0 && groups[g].every(function (id) { return ids[id]; }); });
+    return whole ? 'ungroup' : sel.length > 1 ? 'group' : '';
+  }
+  function doGroup(sel) {
+    var act = groupAction(sel), ids = sel.map(function (c) { return c.id; }), was = {};
+    ids.forEach(function (id) { was[id] = 1; });
+    groups = groups.map(function (g) { return g.filter(function (id) { return !was[id]; }); }).filter(function (g) { return g.length > 1; });
+    if (act === 'group') groups.push(ids);
+    selected = {};
+    saveGroups();
+    A.play(act === 'group' ? 'select' : 'deselect');
+    toast(act === 'group' ? 'Grouped. Tap the group to select it.' : 'Ungrouped.');
+    renderGame();
+  }
+  function ungroupAll() { groups = []; saveGroups(); selected = {}; renderGame(); }
 
   // ---------- your hand: layout, zoom ----------
   // Height of the hand area: more of a tall phone's screen goes to your cards.
@@ -998,8 +1222,18 @@
   function handEl(W, wrapH, ret) {
     var v = view, level = v.level, z = zoom;
     var hand = h('div', { class: 'hand', id: 'hand' });
-    var cols = [], keyOf = {};
+    // grouped cards first, one column per group (read top to bottom, low to high), then the rest by rank
+    var cols = [], keyOf = {}, inGroup = {}, byId = {}, nGroups = 0;
+    v.hand.forEach(function (c) { byId[c.id] = c; });
+    groups.forEach(function (g) {
+      var col = g.map(function (id) { return byId[id]; }).filter(Boolean);
+      if (col.length < 2) return;
+      col.sort(function (a, b) { return cardOrder(b, level) - cardOrder(a, level); });
+      col.forEach(function (c) { inGroup[c.id] = 1; });
+      col.grp = true; cols.push(col); nGroups++;
+    });
     v.hand.forEach(function (c) {
+      if (inGroup[c.id]) return;
       var k = G.isWild(c, level) ? 99 : G.value(c, level);
       if (keyOf[k] == null) { keyOf[k] = cols.length; cols.push([]); }
       cols[keyOf[k]].push(c);
@@ -1008,8 +1242,11 @@
     var small = (window.innerHeight || 700) <= 640;
     var cw = big() ? 54 : small ? 46 : 48, ch = Math.round(cw * (small ? 1.3 : 1.42)), cs = cw / 46, n = cols.length;
     var dealing = fx.dealAt && since(fx.dealAt) < 1600 ? fx.dealAt : 0, k = 0;
-    var stepX = n > 1 ? Math.min(cw + 3, (W - cw) / (n - 1)) : 0;
-    var x0 = (W - (stepX * (n - 1) + cw)) / 2;
+    // a little gap after the groups sets them apart from the rest of the hand
+    var gap = nGroups && n > nGroups ? Math.round(10 * cs) : 0;
+    var stepX = n > 1 ? Math.min(cw + 3, (W - cw - gap) / (n - 1)) : 0;
+    var x0 = (W - (stepX * (n - 1) + cw + gap)) / 2;
+    function colX(ci) { return x0 + ci * stepX + (ci >= nGroups ? gap : 0); }
     var maxLen = cols.reduce(function (m, c) { return Math.max(m, c.length); }, 1);
     // a full index (rank over suit) shows on every card when there is room for it
     var stepY = maxLen > 1 ? Math.min(Math.round(42 * cs), (wrapH - ch - 14) / (maxLen - 1)) : 0;
@@ -1019,16 +1256,27 @@
     hand.style.setProperty('--cs', String(cs * z));
     var options = ret ? G.returnOptions(v.hand, level, v.rules) : null;
     cols.forEach(function (col, ci) {
+      if (col.grp) {
+        // a tinted tray behind each group
+        var tray = h('div', { class: 'grptray' });
+        tray.style.left = ((colX(ci) - 3) * z) + 'px';
+        tray.style.width = ((cw + 6) * z) + 'px';
+        tray.style.top = (contentH - (ch + 5 + (col.length - 1) * stepY) * z) + 'px';
+        tray.style.height = ((ch + 8 + (col.length - 1) * stepY) * z) + 'px';
+        tray.style.zIndex = String(ci * 20);
+        hand.appendChild(tray);
+      }
       col.forEach(function (c, ri) {
         var e = cardEl(c, 'card');
         // stack upward: first card of a column sits at the bottom, on top
-        e.style.left = ((x0 + ci * stepX) * z) + 'px';
+        e.style.left = (colX(ci) * z) + 'px';
         e.style.top = (contentH - (ch + 2 + ri * stepY) * z) + 'px';
         e.style.width = (cw * z) + 'px'; e.style.height = (ch * z) + 'px';
         e.style.zIndex = String(ci * 20 + (20 - ri));
         e.dataset.id = c.id;
-        var tag = ri && e.querySelector('.lv'); if (tag) tag.remove(); // LEVEL / WILD once per column, on the front card
+        var tag = ri && e.querySelector('.lv'); if (tag) tag.remove(); // the LV tag once per column, on the front card (WILD shows on every wild)
         e.setAttribute('role', 'button'); e.tabIndex = 0;
+        if (col.grp) { e.classList.add('grp'); if (!ret) e.setAttribute('aria-label', G.cardName(c) + ', in a group of ' + col.length); }
         if (selected[c.id]) e.classList.add('sel');
         if (dealing) { e.classList.add('dealt'); e.style.animationDelay = animDelay(dealing, (k++) * 28); }
         if (options && options.indexOf(c) < 0) e.classList.add('dim');
@@ -1042,7 +1290,13 @@
     return hand;
   }
   function toggle(c, single) {
+    var gi = single ? -1 : groupOf(c.id);
     if (single) { var was = selected[c.id]; selected = {}; if (!was) selected[c.id] = 1; }
+    else if (gi >= 0) {
+      // a grouped card selects or clears its whole group
+      var on = !groups[gi].every(function (id) { return selected[id]; });
+      groups[gi].forEach(function (id) { if (on) selected[id] = 1; else delete selected[id]; });
+    }
     else if (selected[c.id]) delete selected[c.id]; else selected[c.id] = 1;
     A.play(selected[c.id] ? 'select' : 'deselect');
     hintIdx = -1;
@@ -1191,12 +1445,14 @@
     overlay([
       h('h2', { text: 'Game menu' }),
       (v.phase === 'handOver' || v.phase === 'gameOver') ? h('button', { class: 'btn primary', text: 'Show hand result', onclick: function () { dismissedResult = 0; showResult(); } }) : null,
+      groups.length ? h('button', { class: 'btn', id: 'btn-ungroup-all', text: 'Ungroup all my cards (' + groups.length + (groups.length > 1 ? ' groups)' : ' group)'), onclick: function () { closeOverlay(); ungroupAll(); } }) : null,
       botLevels(v),
       ctrl.mode === 'online' && room && v.seats.some(function (s) { return s.type === 'bot'; }) ? h('button', { class: 'btn', id: 'invite-mid', text: 'Invite a friend to take a computer\'s seat', onclick: function () {
         var link = location.origin + location.pathname + '?room=' + room.code;
         var done = function () { toast('Invite link copied. Your friend can take over any computer player.'); };
         try { navigator.clipboard.writeText(link).then(done, function () { toast(link); }); } catch (e) { toast(link); }
       } }) : null,
+      ctrl.mode === 'online' ? h('button', { class: 'btn', id: 'stats-game', text: '📊 Player stats', onclick: showStats }) : null,
       h('p', { text: 'Recent plays' }),
       h('div', null, v.log.slice(-12).reverse().map(function (l) { return h('div', { class: 'logline', text: l.msg }); })),
       h('button', { class: 'btn', text: 'How to play', onclick: showRules }),
@@ -1205,8 +1461,15 @@
         store('gd.twocolor', fourColor() ? '1' : null); renderGame(); showGameMenu();
       } }),
       h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
-        store('gd.quiet', chatterOn() ? '1' : null); if (!chatterOn()) bubbles = {}; showGameMenu();
+        store('gd.quiet', chatterOn() ? '1' : null);
+        if (!chatterOn()) Object.keys(bubbles).forEach(function (s) { if (!bubbles[s].person) delete bubbles[s]; });
+        showGameMenu();
       } }),
+      ctrl.mode === 'online' ? h('button', { class: 'btn', id: 'btn-talk-toggle', text: 'Player chat: ' + (talkOn() ? 'on' : 'off'), onclick: function () {
+        store('gd.nochat', talkOn() ? '1' : null);
+        if (!talkOn()) Object.keys(bubbles).forEach(function (s) { if (bubbles[s].person) delete bubbles[s]; });
+        showGameMenu();
+      } }) : null,
     ].concat(ctrl.mode === 'local' ? [h('button', { class: 'btn', text: 'Save and go to menu', onclick: function () { ctrl.leave(); } })] : roomExits(true))
       .concat([h('button', { class: 'btn primary', text: 'Back to the table', onclick: closeOverlay })]));
   }

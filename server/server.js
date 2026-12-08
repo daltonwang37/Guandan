@@ -6,6 +6,8 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const { WebSocketServer } = require('ws');
 const { Room, newRoomData, randomCode, validToken, validCode } = require('./room');
+const S = require('../shared/stats');
+const stats = new Map(); // player stats by name key (in memory here; stored on Cloudflare)
 
 const PORT = process.env.PORT || 8080;
 const rooms = new Map(); // code -> { room, conns: Map(token -> ws), timer }
@@ -16,6 +18,7 @@ function makeRoom(code) {
     send(token, msg) { const ws = entry.conns.get(token); if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); },
     online(token) { const ws = entry.conns.get(token); return !!ws && ws.readyState === 1; },
     kickOthers() {},
+    stats(list) { list.forEach((e) => { const k = S.key(e.name); if (k) stats.set(k, S.merge(stats.get(k), e, Date.now())); }); },
     changed() {
       clearTimeout(entry.timer);
       const at = entry.room.nextWake();
@@ -37,6 +40,7 @@ const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
   const json = (o) => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
   if (url === '/health') return json({ guandan: true });
+  if (url === '/stats') return json({ players: [...stats.values()] });
   if (url === '/new') { let c; do c = randomCode(); while (rooms.has(c)); return json({ code: c }); }
   if (url === '/' || url === '/index.html') {
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });

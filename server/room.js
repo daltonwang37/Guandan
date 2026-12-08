@@ -8,6 +8,8 @@
  *   kickOthers(token)  close older connections of the same player
  *   changed()          room.data changed: save it and re-arm the wake-up (see nextWake)
  *   destroy()          the room is finished: forget it
+ *   stats(entries)     optional: add finished-hand counters to the all-time player stats
+ *                      (entries are { name, d: { field: n } }, see shared/stats.js)
  * A room is kept (seats, team levels, the hand in progress) until its host closes it, so friends
  * can stop and pick the game up days later with the same code. It is only removed when the host
  * chooses Close room, or when every player has handed their seat to a computer.
@@ -17,6 +19,8 @@ const G = require('../shared/engine');
 const B = require('../shared/bots');
 const T = require('../shared/banter');
 const C = require('../shared/characters');
+const Chat = require('../shared/chat');
+const S = require('../shared/stats');
 
 const BOT_NAMES = ['Bao', 'Mei', 'Lin', 'Jun'];
 
@@ -30,7 +34,7 @@ function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || k.charA
 function cleanName(n) { return String(n || 'Player').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Player'; }
 
 class Room {
-  constructor(data, host, opts) { this.data = data; this.host = host; this.botDelay = (opts && opts.botDelay) || 900; }
+  constructor(data, host, opts) { this.data = data; this.host = host; this.botDelay = (opts && opts.botDelay) || 900; this.chatTimes = {}; }
 
   seatOf(token) { return this.data.seats.findIndex((s) => s.type === 'human' && s.token === token); }
   isEmpty() { return Object.keys(this.data.players).length === 0; }
@@ -38,13 +42,26 @@ class Room {
 
   // Apply a move, then let a computer player react to it with a line of table talk.
   apply(seat, action) {
-    const d = this.data, g = d.game, before = T.snapshot(g);
+    const d = this.data, g = d.game, before = T.snapshot(g), was = S.snapshot(g);
     const res = G.applyAction(g, seat, action);
     if (res.ok) {
+      if (S.track(was, g, seat, action, this.statNames(), d.statsBuf || (d.statsBuf = {}))) this.commitStats();
       const line = T.react(before, g, seat, action, d.banter || (d.banter = {}));
       if (line) for (const token of Object.keys(d.players)) this.host.send(token, { t: 'say', seat: line.seat, text: line.text });
     }
     return res;
+  }
+
+  // People's names by seat for the stats (null for computers). Solo games never reach the room.
+  statNames() { return this.data.seats.map((s) => (s.type === 'human' ? s.name : null)); }
+  // A hand ended: its counters go into this game's table stats and to the all-time store.
+  commitStats() {
+    const d = this.data, list = Object.keys(d.statsBuf || {}).map((k) => d.statsBuf[k]);
+    d.statsBuf = {};
+    if (!list.length) return;
+    const game = d.statsGame || (d.statsGame = {}), now = Date.now();
+    list.forEach((e) => { const k = S.key(e.name); game[k] = S.merge(game[k], e, now); });
+    if (this.host.stats) this.host.stats(list);
   }
 
   // When the host should call onWake() next (ms epoch), or null when nothing is due:
@@ -76,7 +93,7 @@ class Room {
     for (const token of Object.keys(d.players)) {
       const seat = this.seatOf(token);
       this.host.send(token, { t: 'room', room: {
-        code: d.code, started: !!d.game, levels: d.game ? d.game.levels : null,
+        code: d.code, started: !!d.game, levels: d.game ? d.game.levels : null, stats: d.statsGame || {},
         seats: d.seats.map((s, i) => ({ type: s.type, name: s.name, skill: s.skill, char: s.char || null, connected: connected[i] })),
         you: { seat, isHost: d.host === token, ask: this.askFor(token), asked: this.askBy(token) }
       } });
@@ -129,6 +146,8 @@ class Room {
     d.seats.forEach((s, i) => { if (s.type === 'bot' && !s.char) s.name = BOT_NAMES[i]; });
     d.game = G.createGame({ seats: d.seats.map((s) => ({ type: s.type, skill: s.skill, name: s.name, char: s.char })) });
     G.startHand(d.game);
+    d.statsGame = {}; d.statsBuf = {};
+    S.track(null, d.game, null, null, this.statNames(), d.statsBuf);
     d.banter = {};
     const hello = T.greet(d.game, d.banter);
     if (hello) for (const token of Object.keys(d.players)) this.host.send(token, { t: 'say', seat: hello.seat, text: hello.text });
@@ -235,6 +254,16 @@ class Room {
       G.setHuman(d.game, m.seat, name);
       for (const t of Object.keys(d.players)) if (t !== token) this.host.send(t, { t: 'note', msg: name + ' joined and took seat ' + (m.seat + 1) + '.' });
       return this.advance();
+    }
+    // Table talk from a person: everyone in the room sees it, in the lobby and during the game.
+    // Presets and emoji come from a fixed list; typed text is cleaned and length-limited here.
+    if (m.t === 'chat') {
+      if (mySeat < 0) return;
+      const text = Chat.line(m);
+      if (!text) return;
+      if (!Chat.allow(this.chatTimes[token] || (this.chatTimes[token] = []), Date.now())) return this.fail(token, 'Easy there! Wait a moment before the next message.');
+      for (const t of Object.keys(d.players)) this.host.send(t, { t: 'say', seat: mySeat, text, person: true });
+      return;
     }
     if (m.t === 'restart') { if (isHost && d.game && d.game.phase === 'gameOver') this.startGame(); return; }
     if (d.game) return;

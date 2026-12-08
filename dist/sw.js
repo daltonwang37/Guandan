@@ -1,7 +1,7 @@
 /* Guandan offline support. Keeps a copy of the game on the phone so play against the
-   computer works with no internet. Online rooms (/ws, /new, /health) always go to the network.
+   computer works with no internet. Online rooms (/ws, /new, /health, /stats) always go to the network.
    When online, the page is fetched fresh (so new versions arrive); offline, the saved copy is used. */
-var VERSION = '985be4eb91ec';
+var VERSION = '1f0ed1c601d7';
 var CACHE = 'guandan-' + VERSION;
 var CORE = ['./', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
@@ -23,7 +23,7 @@ self.addEventListener('fetch', function (e) {
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
   var same = url.origin === self.location.origin;
-  if (same && /\/(ws|new|health)$/.test(url.pathname)) return; // live game server only
+  if (same && /\/(ws|new|health|stats)$/.test(url.pathname)) return; // live game server only
   var fonts = url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com';
   if (!same && !fonts) return;
 
