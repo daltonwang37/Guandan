@@ -128,6 +128,11 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 #game.four .s-D, .four-demo .s-D { color: #1d56c4; }
 #game.four .s-C, .four-demo .s-C { color: #17803d; }
 .zoombtn { position: absolute; right: 0; bottom: 0; height: 26px; min-width: 40px; padding: 0 8px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.28); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1; }
+.grpbtn { position: absolute; right: 46px; bottom: 0; height: 26px; padding: 0 10px; border-radius: 13px; border: 1px solid #5fd3c4; background: rgba(20, 90, 84, 0.55); color: #c9fff6; font-size: 13px; font-weight: 700; line-height: 1; }
+.handbar.hasgrp { padding: 0 112px; }
+/* a group you made: a teal tray behind the column, and a teal edge on each card */
+.grptray { position: absolute; border-radius: calc(8px * var(--cs)); background: rgba(95, 211, 196, 0.22); border: 2px solid rgba(95, 211, 196, 0.75); pointer-events: none; }
+.card.grp { border-color: #2a9d8f; }
 .zoombtn.on { border-color: var(--gold); color: var(--gold); }
 .handbar { position: relative; flex: none; min-height: 26px; display: flex; align-items: center; justify-content: center; padding: 0 46px; }
 .card.sel { transform: translateY(-9px); box-shadow: 0 0 0 2px var(--gold), 0 6px 10px rgba(0,0,0,0.5); background: #fff1b8; }
@@ -3426,7 +3431,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return lines.length ? h('div', null, lines) : null;
   }
 
-  function stopCtrl() { fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; closeOverlay(); }
+  function stopCtrl() { fx.confettiFor = null; fx.dealAt = 0; A.setMusic(false); bubbles = {}; clearTimeout(bubbleTimer); if (ctrl && ctrl.stop) ctrl.stop(); ctrl = null; view = null; room = null; selected = {}; groups = []; groupsKey = ''; closeOverlay(); }
 
   // Computer players wait a little longer after a trick is won or a bomb goes off,
   // so the moment can be seen before the next card lands.
@@ -3752,6 +3757,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       fx.tribDone = { hand: v.handNo, at: Date.now() };
       setTimeout(function () { if (view && view.handNo === fx.tribDone.hand) renderGame(); }, STAGE_MS + 50);
     }
+    syncGroups(prev, v);
     // keep only selections still in hand
     var ids = {}; v.hand.forEach(function (c) { ids[c.id] = 1; });
     Object.keys(selected).forEach(function (k) { if (!ids[k]) delete selected[k]; });
@@ -3931,6 +3937,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       info = tributeSummary(v);
     }
 
+    var gact = !ret && v.hand.length ? groupAction(sel) : '';
     var game = h('div', { class: 'screen' + (big() ? ' bigcards' : '') + (fourColor() ? ' four' : ''), id: 'game' }, [
       h('div', { class: 'score' }, [
         h('div', { class: 'team us' + (v.levelTeam === myTeam ? ' declarer' : ''), title: 'Your team level' }, ['Us ', h('b', { text: G.rankName(v.levels[myTeam]) })]),
@@ -3949,9 +3956,10 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
           h('div', { class: 'status' + (you ? ' you' : '') + (waitTeam >= 0 ? ' wait t' + waitTeam : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
         ])
       ]),
-      h('div', { class: 'handbar' }, [
+      h('div', { class: 'handbar' + (gact ? ' hasgrp' : '') }, [
         v.phase === 'play' && v.counts[me] > 0 && v.counts[me] <= 7 && v.finished.indexOf(me) < 0 ? h('span', { class: 'mycnt' }, ['You ', cntEl(v.counts[me], false)]) : null,
         h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
+        gact ? h('button', { class: 'grpbtn', id: 'btn-group', text: gact === 'group' ? 'Group' : 'Ungroup', 'aria-label': gact === 'group' ? 'Group the selected cards' : 'Ungroup these cards', onclick: function () { doGroup(sel); } }) : null,
         h('button', { class: 'zoombtn' + (zoom > 1.01 ? ' on' : ''), id: 'btn-zoom', 'aria-label': zoom > 1.01 ? 'Zoom out to see your whole hand' : 'Zoom in on your cards', text: zoom > 1.01 ? '1×' : '🔍', onclick: function () { setZoom(zoom > 1.01 ? 1 : 1.7); } })
       ]),
       handWrapEl(W, ret, myTurn),
@@ -3976,6 +3984,59 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     zoomTip();
   }
 
+  // ---------- card groups ----------
+  // Select cards and tap Group to pull them into their own column on the left of your hand (a bomb or
+  // straight flush you are saving, say). Tapping a grouped card selects the whole group. Groups belong
+  // to this phone only: they are kept in localStorage for this room, seat and hand, so a reload or a
+  // reconnect keeps them, and they end with the hand.
+  var groups = [], groupsKey = '';
+  function groupsKeyFor(v) { return (room && room.code ? room.code : 'solo') + ':' + v.seat + ':' + v.handNo; }
+  function saveGroups() {
+    if (!view) return;
+    store('gd.groups', groups.length ? JSON.stringify({ k: groupsKey, snap: view.hand.map(function (c) { return c.id; }), g: groups }) : null);
+  }
+  // Called with every new view: load groups for a new hand (or after a reload), drop cards that left the hand.
+  function syncGroups(prev, v) {
+    var key = groupsKeyFor(v), inHand = {};
+    v.hand.forEach(function (c) { inHand[c.id] = 1; });
+    if (key !== groupsKey || !prev) {
+      groupsKey = key; groups = [];
+      var saved = null; try { saved = JSON.parse(store('gd.groups') || 'null'); } catch (e) { saved = null; }
+      if (saved && saved.k === key && saved.g) {
+        // the same room, seat and hand number could still be a new deal (a new solo game): card ids repeat
+        // every deal, so only trust the save if this hand is the saved hand (give or take a tribute card)
+        var snap = {}; (saved.snap || []).forEach(function (id) { snap[id] = 1; });
+        var fresh = v.hand.filter(function (c) { return !snap[c.id]; }).length;
+        if (fresh <= 1) groups = saved.g;
+      }
+    }
+    var before = JSON.stringify(groups);
+    groups = groups.map(function (g) { return g.filter(function (id) { return inHand[id]; }); }).filter(function (g) { return g.length > 1; });
+    if (JSON.stringify(groups) !== before || !prev) saveGroups();
+  }
+  // order inside a group: natural rank (so a straight reads in order), the wild last, then suit
+  function cardOrder(c, level) { return (G.isWild(c, level) ? 99 : c.rank) * 8 + 'SHCDJ'.indexOf(c.suit); }
+  function groupOf(id) { for (var i = 0; i < groups.length; i++) if (groups[i].indexOf(id) >= 0) return i; return -1; }
+  // What the Group button does for the cards selected now: 'group', 'ungroup' or nothing.
+  function groupAction(sel) {
+    if (sel.length < 2 && !(sel.length === 1 && groupOf(sel[0].id) >= 0)) return '';
+    var ids = {}; sel.forEach(function (c) { ids[c.id] = 1; });
+    var whole = sel.every(function (c) { var g = groupOf(c.id); return g >= 0 && groups[g].every(function (id) { return ids[id]; }); });
+    return whole ? 'ungroup' : sel.length > 1 ? 'group' : '';
+  }
+  function doGroup(sel) {
+    var act = groupAction(sel), ids = sel.map(function (c) { return c.id; }), was = {};
+    ids.forEach(function (id) { was[id] = 1; });
+    groups = groups.map(function (g) { return g.filter(function (id) { return !was[id]; }); }).filter(function (g) { return g.length > 1; });
+    if (act === 'group') groups.push(ids);
+    selected = {};
+    saveGroups();
+    A.play(act === 'group' ? 'select' : 'deselect');
+    toast(act === 'group' ? 'Grouped. Tap the group to select it.' : 'Ungrouped.');
+    renderGame();
+  }
+  function ungroupAll() { groups = []; saveGroups(); selected = {}; renderGame(); }
+
   // ---------- your hand: layout, zoom ----------
   // Height of the hand area: more of a tall phone's screen goes to your cards.
   function handHeight() {
@@ -3991,8 +4052,18 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   function handEl(W, wrapH, ret) {
     var v = view, level = v.level, z = zoom;
     var hand = h('div', { class: 'hand', id: 'hand' });
-    var cols = [], keyOf = {};
+    // grouped cards first, one column per group (read top to bottom, low to high), then the rest by rank
+    var cols = [], keyOf = {}, inGroup = {}, byId = {}, nGroups = 0;
+    v.hand.forEach(function (c) { byId[c.id] = c; });
+    groups.forEach(function (g) {
+      var col = g.map(function (id) { return byId[id]; }).filter(Boolean);
+      if (col.length < 2) return;
+      col.sort(function (a, b) { return cardOrder(b, level) - cardOrder(a, level); });
+      col.forEach(function (c) { inGroup[c.id] = 1; });
+      col.grp = true; cols.push(col); nGroups++;
+    });
     v.hand.forEach(function (c) {
+      if (inGroup[c.id]) return;
       var k = G.isWild(c, level) ? 99 : G.value(c, level);
       if (keyOf[k] == null) { keyOf[k] = cols.length; cols.push([]); }
       cols[keyOf[k]].push(c);
@@ -4001,8 +4072,11 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var small = (window.innerHeight || 700) <= 640;
     var cw = big() ? 54 : small ? 46 : 48, ch = Math.round(cw * (small ? 1.3 : 1.42)), cs = cw / 46, n = cols.length;
     var dealing = fx.dealAt && since(fx.dealAt) < 1600 ? fx.dealAt : 0, k = 0;
-    var stepX = n > 1 ? Math.min(cw + 3, (W - cw) / (n - 1)) : 0;
-    var x0 = (W - (stepX * (n - 1) + cw)) / 2;
+    // a little gap after the groups sets them apart from the rest of the hand
+    var gap = nGroups && n > nGroups ? Math.round(10 * cs) : 0;
+    var stepX = n > 1 ? Math.min(cw + 3, (W - cw - gap) / (n - 1)) : 0;
+    var x0 = (W - (stepX * (n - 1) + cw + gap)) / 2;
+    function colX(ci) { return x0 + ci * stepX + (ci >= nGroups ? gap : 0); }
     var maxLen = cols.reduce(function (m, c) { return Math.max(m, c.length); }, 1);
     // a full index (rank over suit) shows on every card when there is room for it
     var stepY = maxLen > 1 ? Math.min(Math.round(42 * cs), (wrapH - ch - 14) / (maxLen - 1)) : 0;
@@ -4012,16 +4086,27 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     hand.style.setProperty('--cs', String(cs * z));
     var options = ret ? G.returnOptions(v.hand, level, v.rules) : null;
     cols.forEach(function (col, ci) {
+      if (col.grp) {
+        // a tinted tray behind each group
+        var tray = h('div', { class: 'grptray' });
+        tray.style.left = ((colX(ci) - 3) * z) + 'px';
+        tray.style.width = ((cw + 6) * z) + 'px';
+        tray.style.top = (contentH - (ch + 5 + (col.length - 1) * stepY) * z) + 'px';
+        tray.style.height = ((ch + 8 + (col.length - 1) * stepY) * z) + 'px';
+        tray.style.zIndex = String(ci * 20);
+        hand.appendChild(tray);
+      }
       col.forEach(function (c, ri) {
         var e = cardEl(c, 'card');
         // stack upward: first card of a column sits at the bottom, on top
-        e.style.left = ((x0 + ci * stepX) * z) + 'px';
+        e.style.left = (colX(ci) * z) + 'px';
         e.style.top = (contentH - (ch + 2 + ri * stepY) * z) + 'px';
         e.style.width = (cw * z) + 'px'; e.style.height = (ch * z) + 'px';
         e.style.zIndex = String(ci * 20 + (20 - ri));
         e.dataset.id = c.id;
         var tag = ri && e.querySelector('.lv'); if (tag) tag.remove(); // LEVEL / WILD once per column, on the front card
         e.setAttribute('role', 'button'); e.tabIndex = 0;
+        if (col.grp) { e.classList.add('grp'); if (!ret) e.setAttribute('aria-label', G.cardName(c) + ', in a group of ' + col.length); }
         if (selected[c.id]) e.classList.add('sel');
         if (dealing) { e.classList.add('dealt'); e.style.animationDelay = animDelay(dealing, (k++) * 28); }
         if (options && options.indexOf(c) < 0) e.classList.add('dim');
@@ -4035,7 +4120,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return hand;
   }
   function toggle(c, single) {
+    var gi = single ? -1 : groupOf(c.id);
     if (single) { var was = selected[c.id]; selected = {}; if (!was) selected[c.id] = 1; }
+    else if (gi >= 0) {
+      // a grouped card selects or clears its whole group
+      var on = !groups[gi].every(function (id) { return selected[id]; });
+      groups[gi].forEach(function (id) { if (on) selected[id] = 1; else delete selected[id]; });
+    }
     else if (selected[c.id]) delete selected[c.id]; else selected[c.id] = 1;
     A.play(selected[c.id] ? 'select' : 'deselect');
     hintIdx = -1;
@@ -4184,6 +4275,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     overlay([
       h('h2', { text: 'Game menu' }),
       (v.phase === 'handOver' || v.phase === 'gameOver') ? h('button', { class: 'btn primary', text: 'Show hand result', onclick: function () { dismissedResult = 0; showResult(); } }) : null,
+      groups.length ? h('button', { class: 'btn', id: 'btn-ungroup-all', text: 'Ungroup all my cards (' + groups.length + (groups.length > 1 ? ' groups)' : ' group)'), onclick: function () { closeOverlay(); ungroupAll(); } }) : null,
       botLevels(v),
       h('p', { text: 'Recent plays' }),
       h('div', null, v.log.slice(-12).reverse().map(function (l) { return h('div', { class: 'logline', text: l.msg }); })),
