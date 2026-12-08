@@ -25,6 +25,8 @@
       bio: 'Cheerful, chatty, and still not sure what beats what.', chat: 1.3,
       face: { bg: '#f7b6c8', skin: '#f6d2b8', hair: 'pigtails', hairColor: '#8a5a32', eyes: 'round', mouth: 'grin', extra: ['freckles', 'bow'], shirt: '#ff7aa2', bow: '#e8416f' },
       lines: {
+        answerTaunt: ['Hey! I\'m still learning, be nice! 😅', 'Wait, was that trash talk? Okay… you\'re a meanie! 😛'],
+        answerNice: ['Thank you! You\'re nice! 😊'],
         hello: ['Hi everyone! Is a pair two of the same? 😊', 'I\'ve watched a video about this, so…'],
         bombMine: ['Wait, is this a bomb? It IS! 🎉', 'Oops! Sorry! …not sorry! 💣'],
         bombedMe: ['Eek! 😱', 'That\'s allowed?!'],
@@ -44,6 +46,8 @@
       bio: 'Runs the noodle shop downstairs. Every card reminds him of a recipe.', chat: 1.2,
       face: { bg: '#ffd9a0', skin: '#e8b48f', hair: 'short', hairColor: '#3b2a20', eyes: 'happy', mouth: 'grin', extra: ['chef-hat', 'mustache', 'blush'], shirt: '#f4f1ea' },
       lines: {
+        answerTaunt: ['Careful, {opp}, or no noodles for you! 🍜', 'Too spicy, {opp}? I\'ll turn up the heat! 🌶️'],
+        answerNice: ['Aw, {opp}, extra dumplings for you! 🥟'],
         hello: ['Welcome, welcome! Noodles after the game! 🍜', 'Chef Bo is in the house! 👨‍🍳'],
         bombMine: ['Order up! One spicy bomb! 🌶️', 'Too much chili? Never! 💥'],
         bombedMe: ['Aiya, you burned my soup!', 'Hot hot hot! 🔥'],
@@ -65,6 +69,8 @@
       bio: 'Loud and proud. Bombs early, bombs often, regrets later.', chat: 1.4,
       face: { bg: '#ffb26b', skin: '#d9a27a', hair: 'spiky', hairColor: '#2b1d16', eyes: 'round', mouth: 'grin', extra: ['stubble'], shirt: '#2f6fd6', cap: '#d93d3d' },
       lines: {
+        answerTaunt: ['Ha! Say that after my next bomb, {opp}! 💥', 'Bring it, {opp}! Marco loves a challenge!'],
+        answerNice: ['Thanks! Still gonna bomb you though. 😎'],
         hello: ['Marco\'s here. Hide your jokers. 😎', 'Who\'s ready to lose? Not me!'],
         bombMine: ['MARCO BOMB! 💥💥', 'Why save it? Boom!', 'I\'ve got more where that came from!'],
         bombedMe: ['Hey, bombing is MY thing!', 'Whoa! Okay, respect.'],
@@ -84,6 +90,8 @@
       bio: 'Never plays without her red charm. Wins big, loses big, laughs either way.', chat: 1.2,
       face: { bg: '#ff9b9b', skin: '#f1cba8', hair: 'bob', hairColor: '#24160f', eyes: 'round', mouth: 'smile', extra: ['coin-clip', 'charm', 'blush'], shirt: '#d62f2f', clip: '#f2c14e' },
       lines: {
+        answerTaunt: ['My lucky socks heard that, {opp}. 🧦', 'Bad luck to tease me, {opp}! 🍀'],
+        answerNice: ['Lucky us, such a nice table! 🍀'],
         hello: ['Lucky socks: on. Lucky charm: on. Let\'s go! 🧧', 'I have a good feeling about this one! 🍀'],
         bombMine: ['My charm told me to! 💥', 'Lucky number bomb! 🍀'],
         bombedMe: ['My charm must be napping. 😴', 'Bad luck! Totally just bad luck.'],
@@ -105,6 +113,8 @@
       bio: 'Brings snacks, remembers birthdays, forgets which cards are out.', chat: 1,
       face: { bg: '#7fd3c4', skin: '#f2cfae', hair: 'bun', hairColor: '#1d1a1a', eyes: 'happy', mouth: 'smile', extra: ['earrings', 'blush'], shirt: '#c0397b', earring: '#f4f1e8' },
       lines: {
+        answerTaunt: ['Aiya, {opp}! Who taught you to talk like that? 😤', 'Watch it, sweetie, Auntie remembers. 😉'],
+        answerNice: ['Such a good kid, {opp}! 🥰'],
         hello: ['Did everyone eat? Okay, let\'s play. 🥟', 'Play nice, children. Or don\'t. 😉'],
         bombMine: ['Auntie still has some tricks! 💣', 'Sorry dear, this is how we play at home.'],
         bombedMe: ['Aiya! Is that how you treat your auntie?', 'So rude! …very good play though.'],
@@ -125,6 +135,8 @@
       bio: 'Drove a taxi for thirty years. Knows every shortcut, on the road and at the table.', chat: 1.1,
       face: { bg: '#9ad0f5', skin: '#e3b58e', hair: 'short', hairColor: '#4a423e', eyes: 'happy', mouth: 'grin', extra: ['flat-cap', 'wrinkles'], shirt: '#6f9a55', cap: '#7a6650' },
       lines: {
+        answerTaunt: ['Ha! Reminds me of a cabbie in \'92. He lost too. 🚕', 'Easy, {opp}, I know all the shortcuts.'],
+        answerNice: ['Thank you, {opp}! Nice and smooth, like an empty highway. 🚕'],
         hello: ['Did I ever tell you about 1992? Later. Deal! 🚕', 'Buckle up, everyone!'],
         bombMine: ['Shortcut! Beep beep! 💥', 'Uncle knows a faster way. 🚕'],
         bombedMe: ['Traffic jam! Aiya!', 'Whoa, who taught you that, {opp}?'],
@@ -146,6 +158,8 @@
       bio: 'Reads strategy guides for fun. Very polite, a bit too careful.', chat: 0.8,
       face: { bg: '#8fb8ff', skin: '#a8714d', hair: 'short', hairColor: '#1b1410', eyes: 'round', mouth: 'small', extra: ['glasses'], shirt: '#4a4f6b', glasses: '#222' },
       lines: {
+        answerTaunt: ['Bold claim, {opp}. The odds disagree. 🧮', 'Noted, {opp}. Adjusting my model. 📊'],
+        answerNice: ['Thanks, {opp}. Statistically, you are very polite. 📚'],
         hello: ['Hello! I made flashcards for this. 📚', 'Statistically, someone here will win.'],
         bombMine: ['Bomb. I did the math on that one. 🧮', 'The numbers said now.'],
         bombedMe: ['Huh. I gave that a 12% chance.', 'Noted. Adjusting my model. 📈'],
@@ -165,6 +179,8 @@
       bio: 'Plays in the park every afternoon. Quick hands, quicker comebacks.', chat: 1.1,
       face: { bg: '#c39bf0', skin: '#c98e66', hair: 'curly', hairColor: '#3a1f17', eyes: 'sharp', mouth: 'smirk', extra: ['hoops', 'lipstick'], shirt: '#1f9e89', earring: '#f2c14e' },
       lines: {
+        answerTaunt: ['Oh honey, I\'ve beaten tougher on the park bench. 😏', 'Cute, {opp}. Now watch.'],
+        answerNice: ['Manners! Your mother raised you right, {opp}.'],
         hello: ['Let\'s keep it quick. I have a game at four.', 'Fresh faces! Lovely. 😏'],
         bombMine: ['Surprise, {opp}. 💣', 'You walked right into that.'],
         bombedMe: ['Cute. Very cute.', 'Okay {opp}, now it\'s personal.'],
@@ -184,6 +200,8 @@
       bio: 'Learned the game on long voyages. Calm in a storm, loud when he wins.', chat: 1,
       face: { bg: '#6fb7d9', skin: '#d79d76', hair: 'short', hairColor: '#ece8e0', eyes: 'sharp', mouth: 'smile', extra: ['captain-hat', 'mustache', 'brows'], shirt: '#1d3557', cap: '#f4f4f4', brim: '#1a1a1a' },
       lines: {
+        answerTaunt: ['Belay that talk, {opp}! ⚓', 'Ahoy, big words from a small boat, {opp}!'],
+        answerNice: ['Fair winds to you too, {opp}! ⚓'],
         hello: ['All hands on deck! Let\'s play! ⚓', 'Fair winds, everyone.'],
         bombMine: ['Fire the cannons! 💥', 'Broadside! ⚓'],
         bombedMe: ['Blimey! A direct hit!', 'Man overboard! Well aimed, {opp}.'],
@@ -205,6 +223,8 @@
       bio: 'Treats every hand like a championship. Loves teamwork.', chat: 1,
       face: { bg: '#8fdc8f', skin: '#6e4630', hair: 'buzz', hairColor: '#120c09', eyes: 'round', mouth: 'grin', extra: ['headband', 'whistle'], shirt: '#ffb400', band: '#e23b3b' },
       lines: {
+        answerTaunt: ['Love the energy, {opp}! Now back it up! 📣', 'Trash talk is not a strategy, {opp}! Play smart!'],
+        answerNice: ['Great sportsmanship, {opp}! 👏'],
         hello: ['Huddle up, team! Let\'s play smart. 📣', 'Stretch those fingers. Big game today.'],
         bombMine: ['That\'s how we close a play! 💥', 'Full power! 💪'],
         bombedMe: ['Good hustle, {opp}. I\'ll be back.', 'Shake it off, shake it off.'],
@@ -224,6 +244,8 @@
       bio: 'A surgeon who plays between shifts. Precise, calm, never wastes a card.', chat: 0.8,
       face: { bg: '#a8e6cf', skin: '#7b4a32', hair: 'ponytail', hairColor: '#1a1210', eyes: 'sharp', mouth: 'small', extra: ['stethoscope', 'earrings'], shirt: '#3fa7a0', earring: '#e8e8e8' },
       lines: {
+        answerTaunt: ['Noted, {opp}. Pulse steady. 🩺', 'Calm down, {opp}. Deep breaths.'],
+        answerNice: ['Thank you, {opp}. Very kind.'],
         hello: ['Hello, all. Let\'s keep this clean. 🩺', 'I have one hour. Plenty of time.'],
         bombMine: ['Clean incision. 💥', 'That had to come out.'],
         bombedMe: ['Hm. Unexpected complication.', 'Noted, {opp}. Steady hands.'],
@@ -243,6 +265,8 @@
       bio: 'Sweet as a mooncake. Has not lost a game since 1987.', chat: 0.9,
       face: { bg: '#ffd56b', skin: '#f3d3b9', hair: 'gray-curls', hairColor: '#d9d6d0', eyes: 'happy', mouth: 'smile', extra: ['round-glasses', 'wrinkles', 'blush'], shirt: '#8a3b8f', glasses: '#9b6a2f' },
       lines: {
+        answerTaunt: ['Oh my, {opp}! I was winning this game before you were born. 👵', 'Hush now, {opp}, and play your cards.'],
+        answerNice: ['What a sweet child, {opp}. 💕'],
         hello: ['Oh, how nice. Young people! 👵', 'I\'ll go easy on you. Maybe.'],
         bombMine: ['Oh dear, was that a bomb? 😇', 'Grandma found something in her purse.'],
         bombedMe: ['My, my. How bold.', 'Oh! Very good, sweetheart.'],
@@ -262,6 +286,8 @@
       bio: 'Top of the online ladder. Headphones on, eyes on every card.', chat: 0.8,
       face: { bg: '#3b3b5c', skin: '#f0c8a0', hair: 'swoop', hairColor: '#5b3fa6', eyes: 'sharp', mouth: 'smirk', extra: ['headphones'], shirt: '#ff5a36', band: '#22d3ee' },
       lines: {
+        answerTaunt: ['lol ok {opp} 😂', 'Skill issue, {opp}. 🎮'],
+        answerNice: ['ty {opp} ✌️', 'gg wp 🤝'],
         hello: ['gl hf 🎧', 'Ready when you are.'],
         bombMine: ['Calculated. 💥', 'gg go next? jk. 😏'],
         bombedMe: ['Okay, that was clean, {opp}.', 'Nice read.'],
@@ -281,6 +307,8 @@
       bio: 'Remembers every card. Says very little. Rarely loses.', chat: 0.6,
       face: { bg: '#5a6b8c', skin: '#e9c9a8', hair: 'bald', hairColor: '#cfcac3', eyes: 'sharp', mouth: 'calm', extra: ['beard', 'half-glasses', 'brows'], shirt: '#2a2f3a', glasses: '#c9a24a' },
       lines: {
+        answerTaunt: ['An interesting hypothesis, {opp}. Let us test it.', 'Words are free. Cards are not, {opp}.'],
+        answerNice: ['Thank you, {opp}. Courtesy is the first rule of the table.'],
         hello: ['Good evening. Let us begin.', 'Shall we?'],
         bombMine: ['As expected.', 'You left me no choice, {opp}.'],
         bombedMe: ['Interesting.', 'Hm. Well timed, {opp}.'],

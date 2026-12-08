@@ -535,9 +535,14 @@
     });
   }
   function sendTalk(m) {
-    if (!ctrl || ctrl.mode !== 'online') return;
+    if (!ctrl || !ctrl.talk) return;
     if (!talkOn()) { store('gd.nochat', null); toast('Player chat is back on.'); }
-    m.t = 'chat'; ctrl.send(m); closeOverlay();
+    closeOverlay(); ctrl.talk(m);
+  }
+  // A computer's answer to a person arrives with a short delay, so it reads like a reply.
+  function sayLater(line, ms) {
+    var c = ctrl;
+    setTimeout(function () { if (ctrl === c && showSay(line)) redrawTalk(); }, ms || 1500);
   }
   // The chat sheet: quick emoji, preset taunts and cheers, and a short message of your own.
   function showTalk() {
@@ -547,7 +552,7 @@
     var recent = talkLines(5);
     overlay([
       h('h2', { text: 'Say something to the table' }),
-      h('p', { class: 'talknote', text: 'Everyone in the room sees it. Keep it friendly!' }),
+      h('p', { class: 'talknote', text: ctrl.mode === 'local' ? 'The computer players hear you, and they may answer back!' : 'Everyone in the room sees it. Keep it friendly!' }),
       recent.length ? h('div', { class: 'talklog', id: 'talk-log' }, recent) : null,
       h('div', { class: 'talkrow' }, [input, h('button', { class: 'btn primary', id: 'talk-send', text: 'Send', onclick: typed })]),
       h('div', { class: 'emojirow' }, Chat.EMOJI.map(function (e, i) {
@@ -575,7 +580,7 @@
   }
   function startLocal(seats, savedJson) {
     stopCtrl();
-    var state, timer = null, thinkMs = 0;
+    var state, timer = null, thinkMs = 0, talkTimes = [];
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
     var hello = null;
     if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); state.banter = {}; hello = T.greet(state, state.banter); }
@@ -601,6 +606,15 @@
     }
     ctrl = {
       mode: 'local',
+      // you talk to the computer players; one of them may answer back
+      talk: function (m) {
+        var text = Chat.line(m);
+        if (!text) return;
+        if (!Chat.allow(talkTimes, Date.now())) return toast('Easy there! Wait a moment before the next message.');
+        if (showSay({ seat: 0, text: text, person: true })) redrawTalk();
+        var reply = T.answer(state, 0, text, state.banter || (state.banter = {}));
+        if (reply) sayLater(reply, 1500);
+      },
       act: function (a) { var r = apply(0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
       canSetSkill: function () { return true; },
       setChar: function (seat, id) {
@@ -641,7 +655,7 @@
           if (room) rememberRoom(room.code, 'you ' + G.rankName(m.view.levels[G.team(m.view.seat)]) + ', them ' + G.rankName(m.view.levels[1 - G.team(m.view.seat)]));
           onView(m.view);
         }
-        else if (m.t === 'say') { if (showSay(m) && m.person) redrawTalk(); }
+        else if (m.t === 'say') { if (m.delay) sayLater(m, m.delay); else if (showSay(m) && m.person) redrawTalk(); }
         else if (m.t === 'note') { toast(m.msg); }
         else if (m.t === 'error') {
           if (m.fatal) {
@@ -663,6 +677,7 @@
     function send(m) { m.token = token; if (ws.readyState === 1) ws.send(JSON.stringify(m)); }
     ctrl = {
       mode: 'online', send: send,
+      talk: function (m) { m.t = 'chat'; send(m); },
       act: function (a) { send({ t: 'act', action: a }); return true; },
       canSetSkill: function () { return !!(room && room.you && room.you.isHost); },
       setChar: function (seat, id) { send({ t: 'setChar', seat: seat, char: id }); },
@@ -1157,7 +1172,7 @@
         h('div', { class: 'team them' + (v.levelTeam !== myTeam ? ' declarer' : ''), title: 'Opponents level' }, ['Them ', h('b', { text: G.rankName(v.levels[1 - myTeam]) })]),
         h('div', { class: 'mid' }, ['Hand ' + v.handNo + ' · level ', h('strong', { text: lv }), h('br'), h('span', { text: 'wild ' }), h('strong', { text: lv + '♥' })]),
         v.tribute ? h('button', { class: 'iconbtn tribbtn' + (v.tribute.anti ? ' anti' : ''), id: 'trib-btn', 'aria-label': v.tribute.anti ? 'Anti-tribute this hand' : 'Tribute cards this hand', text: v.tribute.anti ? '抗' : '贡', onclick: showTributeInfo }) : null,
-        ctrl.mode === 'online' ? h('button', { class: 'iconbtn talkbtn', id: 'talk-btn', 'aria-label': 'Chat with the table', text: '💬', onclick: showTalk }) : null,
+        h('button', { class: 'iconbtn talkbtn', id: 'talk-btn', 'aria-label': 'Chat with the table', text: '💬', onclick: showTalk }),
         soundBtn(),
         h('button', { class: 'iconbtn', id: 'menu-btn', 'aria-label': 'Menu', text: '☰', onclick: showGameMenu })
       ]),

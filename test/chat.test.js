@@ -44,6 +44,17 @@ assert.strictEqual(says('aaaaaaaa').length, before);
 clock += 5000;
 r.onMessage('aaaaaaaa', { t: 'start' });
 r.onMessage('aaaaaaaa', { t: 'chat', emoji: 4 });
-assert.deepStrictEqual(says('bbbbbbbb').pop(), { t: 'say', seat: 0, text: Chat.EMOJI[4], person: true });
+assert.deepStrictEqual(says('bbbbbbbb').filter((m) => m.person).pop(), { t: 'say', seat: 0, text: Chat.EMOJI[4], person: true });
+// computer players answer people (shown after a short delay), never in a person's name
+let answers = 0;
+for (let i = 0; i < 12; i++) {
+  clock += 4000;
+  const n = says('bbbbbbbb').length;
+  r.onMessage('aaaaaaaa', { t: 'chat', preset: i });
+  const extra = says('bbbbbbbb').slice(n).filter((m) => !m.person);
+  extra.forEach((m) => { assert.ok(m.delay > 0 && m.text); assert.strictEqual(r.data.seats[m.seat].type, 'bot'); });
+  answers += extra.length;
+}
+assert.ok(answers >= 6, 'computers answer most messages');
 Date.now = realNow;
 console.log('chat tests passed');

@@ -78,7 +78,22 @@
     ],
     gameLost: [
       'GG. You got lucky… this time. 😉', 'Well played. I demand a rematch!', 'Okay, okay, you earned it. GG!'
-    ]
+    ],
+    // answers to what a person says at the table (see answer() below); {opp} is the person
+    answerTaunt: [
+      'Big words, {opp}! Let\'s see the cards. 😏', 'Talk is cheap, {opp}. Bombs are not. 💣', 'Oh, it\'s ON now.',
+      'We\'ll see who\'s laughing at the end, {opp}.', 'Careful, {opp}. I remember everything. 🤨', 'Cute. Very cute.',
+      'I\'ve heard scarier things from a goldfish. 🐟', 'Says the one holding those cards, {opp}. 😉'
+    ],
+    answerNice: [
+      'Thank you, {opp}! Same to you. 😊', 'Aw, {opp}, you\'re too kind.', 'Good manners! I like it.',
+      'Right back at you, {opp}! 🤝', 'Such a polite table today. 😄'
+    ],
+    answerPartner: [
+      'I\'ve got your back, {opp}! 💪', 'On it, partner!', 'Trust me, {opp}. I have a plan. Probably.',
+      'Together we\'re unstoppable! 🙌', 'Say no more, {opp}.'
+    ],
+    cheerPartner: ['Ha! You tell them, {opp}! 😂', 'That\'s my partner! 🔥', 'Ooh, {opp} is fired up today!', 'What they said! 👆']
   };
 
   // How often each kind of moment gets a line, and whether it may break the cooldown.
@@ -194,6 +209,31 @@
     return null;
   }
 
+  // A computer player answers what a person said at the table. Teasing gets a comeback from an
+  // opponent (or a cheer from the person's partner), kind words get thanks, and a call for help
+  // gets the partner's answer. Returns { seat, text } or null when nobody answers this time.
+  var NICE = /luck|nice|good game|\bgg\b|well played|thank|sorry|great|bravo|hello|\bhi\b|\bhey\b|rematch|👏|🤝|🍀|🙏/i;
+  var HELP = /partner|help|team|got this|carry/i;
+  function answer(state, from, text, mem, random) {
+    random = random || Math.random;
+    mem = mem || {};
+    if (!Array.isArray(mem.recent)) mem.recent = [];
+    var bots = [0, 1, 2, 3].filter(function (s) { return s !== from && isBot(state, s); });
+    if (!bots.length || random() < 0.15) return null;
+    var mate = G.partner(from), foes = bots.filter(function (s) { return G.team(s) !== G.team(from); });
+    function pick(list) {
+      // chattier characters speak up more often
+      var w = list.map(function (s) { return (voice(state, s) || {}).chat || 1; }), sum = w.reduce(function (a, b) { return a + b; }, 0), r = random() * sum;
+      for (var i = 0; i < list.length; i++) { r -= w[i]; if (r < 0) return list[i]; }
+      return list[list.length - 1];
+    }
+    var t = String(text || '');
+    if (HELP.test(t) && isBot(state, mate)) return say(state, mate, from, 'answerPartner', mem, random);
+    if (NICE.test(t)) return say(state, pick(bots), from, 'answerNice', mem, random);
+    if (isBot(state, mate) && (!foes.length || random() < 0.25)) return say(state, mate, from, 'cheerPartner', mem, random);
+    return say(state, pick(foes.length ? foes : bots), from, 'answerTaunt', mem, random);
+  }
+
   // A hello from one computer player when a game starts.
   function greet(state, mem, random) {
     random = random || Math.random;
@@ -204,5 +244,5 @@
     return say(state, bots[Math.floor(random() * bots.length)], null, 'hello', mem, random);
   }
 
-  return { LINES: LINES, snapshot: snapshot, react: react, greet: greet };
+  return { LINES: LINES, snapshot: snapshot, react: react, greet: greet, answer: answer };
 });

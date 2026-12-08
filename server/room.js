@@ -263,6 +263,9 @@ class Room {
       if (!text) return;
       if (!Chat.allow(this.chatTimes[token] || (this.chatTimes[token] = []), Date.now())) return this.fail(token, 'Easy there! Wait a moment before the next message.');
       for (const t of Object.keys(d.players)) this.host.send(t, { t: 'say', seat: mySeat, text, person: true });
+      // a computer player may answer; phones show it a moment later, as if it took a second to think
+      const reply = d.game && T.answer(d.game, mySeat, text, d.banter || (d.banter = {}));
+      if (reply) for (const t of Object.keys(d.players)) this.host.send(t, { t: 'say', seat: reply.seat, text: reply.text, delay: 1500 });
       return;
     }
     if (m.t === 'restart') { if (isHost && d.game && d.game.phase === 'gameOver') this.startGame(); return; }
