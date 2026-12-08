@@ -414,3 +414,18 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .seatpic.t1 { background: rgba(255,157,122,0.25); color: var(--them); }
 .seatpic.empty { background: transparent; border: 1.5px dashed rgba(255,255,255,0.3); color: var(--ink-dim); font-weight: 400; }
 .swapask { border-color: var(--gold); background: rgba(233,185,73,0.14); }
+
+/* Player stats (online rooms) */
+.plate.tap { cursor: pointer; }
+.statlist { display: flex; flex-direction: column; gap: 6px; }
+.statrow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: var(--ink); font: inherit; cursor: pointer; }
+.statrow .nm { font-size: 16px; }
+.statrow .sub { font-size: 13px; color: var(--ink-dim); }
+.statrow.here { border-color: rgba(255, 211, 77, 0.45); }
+.statrow.me { background: rgba(255, 211, 77, 0.12); }
+.stattable { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stattable td, .stattable th { padding: 4px 2px; text-align: left; }
+.stattable td.num, .stattable th + th { text-align: right; white-space: nowrap; padding-left: 10px; }
+.stattable tr.sechead th { padding-top: 12px; color: var(--gold); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid rgba(255,255,255,0.12); }
+.stattable tr.sechead th + th { color: var(--ink-dim); text-transform: none; letter-spacing: 0; }
+.stattable tr:not(.sechead) td:first-child { color: var(--ink-dim); }
