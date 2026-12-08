@@ -718,7 +718,7 @@
     else {
       e.appendChild(h('span', { class: 'idx' + (joker ? ' jk' : '') }, [h('span', { class: 'r' + (rank === '10' ? ' ten' : ''), text: joker ? (c.rank === G.BJ ? 'BIG' : 'SML') : rank }), h('span', { class: 's', text: suit })]));
       e.appendChild(h('span', { class: 'pip', text: suit }));
-      if (wild) e.appendChild(h('span', { class: 'lv', text: 'WILD' }));
+      if (wild) e.appendChild(h('span', { class: 'wildtag', text: 'WILD' }));
       else if (!joker && c.rank === level) e.appendChild(h('span', { class: 'lv', text: 'LV', title: 'Level card' }));
     }
     e.setAttribute('aria-label', G.cardName(c) + (wild ? ', wild' : ''));
@@ -1015,6 +1015,8 @@
       // (a real tribute is shown face up on the table instead)
       info = tributeSummary(v);
     }
+    // say plainly when the selection uses the wild, so it is never played by accident
+    var usesWild = v.phase === 'play' && sel.some(function (c) { return G.isWild(c, v.level); });
 
     var gact = !ret && v.hand.length ? groupAction(sel) : '';
     var game = h('div', { class: 'screen' + (big() ? ' bigcards' : '') + (fourColor() ? ' four' : ''), id: 'game' }, [
@@ -1037,7 +1039,7 @@
       ]),
       h('div', { class: 'handbar' + (gact ? ' hasgrp' : '') }, [
         v.phase === 'play' && v.counts[me] > 0 && v.counts[me] <= 7 && v.finished.indexOf(me) < 0 ? h('span', { class: 'mycnt' }, ['You ', cntEl(v.counts[me], false)]) : null,
-        h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo', text: info }),
+        h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo' }, usesWild ? [info + ' · ', h('span', { class: 'wnote', text: 'uses wild ' + lv + '♥' })] : [info]),
         gact ? h('button', { class: 'grpbtn', id: 'btn-group', text: gact === 'group' ? 'Group' : 'Ungroup', 'aria-label': gact === 'group' ? 'Group the selected cards' : 'Ungroup these cards', onclick: function () { doGroup(sel); } }) : null,
         h('button', { class: 'zoombtn' + (zoom > 1.01 ? ' on' : ''), id: 'btn-zoom', 'aria-label': zoom > 1.01 ? 'Zoom out to see your whole hand' : 'Zoom in on your cards', text: zoom > 1.01 ? '1×' : '🔍', onclick: function () { setZoom(zoom > 1.01 ? 1 : 1.7); } })
       ]),
@@ -1048,7 +1050,7 @@
       ]) : h('div', { class: 'actions' }, [
         h('button', { class: 'btn', id: 'btn-pass', text: 'Pass', disabled: myTurn && currentToBeat() ? null : '', onclick: function () { selected = {}; ctrl.act({ type: 'pass' }); } }),
         h('button', { class: 'btn', id: 'btn-hint', text: sel.length && !myTurn ? 'Clear' : 'Hint', disabled: v.phase === 'play' && v.hand.length ? null : '', onclick: myTurn ? doHint : function () { selected = {}; renderGame(); } }),
-        h('button', { class: 'btn primary', id: 'btn-play', text: 'Play', disabled: myTurn && legal.length ? null : '', onclick: function () { doPlay(sel, legal); } })
+        h('button', { class: 'btn primary' + (usesWild ? ' usewild' : ''), id: 'btn-play', 'aria-label': usesWild ? 'Play, using your wild card' : null, disabled: myTurn && legal.length ? null : '', onclick: function () { doPlay(sel, legal); } }, usesWild ? ['Play', h('span', { class: 'wtag', text: 'WILD' })] : ['Play'])
       ])
     ]);
     var ov = [].slice.call(app.querySelectorAll('.overlay, .toast, .fxlayer'));
@@ -1183,7 +1185,7 @@
         e.style.width = (cw * z) + 'px'; e.style.height = (ch * z) + 'px';
         e.style.zIndex = String(ci * 20 + (20 - ri));
         e.dataset.id = c.id;
-        var tag = ri && e.querySelector('.lv'); if (tag) tag.remove(); // LEVEL / WILD once per column, on the front card
+        var tag = ri && e.querySelector('.lv'); if (tag) tag.remove(); // the LV tag once per column, on the front card (WILD shows on every wild)
         e.setAttribute('role', 'button'); e.tabIndex = 0;
         if (col.grp) { e.classList.add('grp'); if (!ret) e.setAttribute('aria-label', G.cardName(c) + ', in a group of ' + col.length); }
         if (selected[c.id]) e.classList.add('sel');
