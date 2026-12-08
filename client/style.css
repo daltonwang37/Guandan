@@ -11,6 +11,7 @@
   --card-ink: #1c1f24;
   --card-red: #c2262e;
   --gold: #e9b949;
+  --sel: #2f8cff;
   --us: #6fc3ff;
   --them: #ff9d7a;
   --danger: #ff6b5e;
@@ -119,6 +120,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .card .idx .s { font-size: calc(17px * var(--cs)); margin-top: calc(1px * var(--cs)); }
 .card .idx.jk .r { font-size: calc(12px * var(--cs)); letter-spacing: 0; writing-mode: vertical-rl; text-orientation: upright; }
 .card .pip { position: absolute; right: calc(4px * var(--cs)); bottom: calc(3px * var(--cs)); font-size: calc(26px * var(--cs)); line-height: 1; }
+.card .wildtag { position: absolute; right: calc(2px * var(--cs)); top: calc(3px * var(--cs)); padding: calc(2px * var(--cs)) calc(3px * var(--cs)); border-radius: calc(4px * var(--cs)); background: #c2185b; color: #fff; font-family: var(--font-ui); font-size: calc(8px * var(--cs)); font-weight: 800; letter-spacing: 0.03em; line-height: 1; box-shadow: 0 0 0 1px rgba(255,255,255,0.7); }
+.mini.wild { box-shadow: 0 0 0 1.5px #c2185b, 0 1px 3px rgba(0,0,0,0.45); }
 .card .lv { position: absolute; left: calc(3px * var(--cs)); bottom: calc(4px * var(--cs)); font-size: calc(8.5px * var(--cs)); font-weight: 800; letter-spacing: 0.02em; color: #7a5600; font-family: var(--font-ui); line-height: 1; }
 /* four-colour suits (menu switch, on by default): spades black, hearts red, diamonds blue, clubs green */
 #game.four .s-D, .four-demo .s-D { color: #1d56c4; }
@@ -131,15 +134,23 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .card.grp { border-color: #2a9d8f; }
 .zoombtn.on { border-color: var(--gold); color: var(--gold); }
 .handbar { position: relative; flex: none; min-height: 26px; display: flex; align-items: center; justify-content: center; padding: 0 46px; }
-.card.sel { transform: translateY(-9px); box-shadow: 0 0 0 2px var(--gold), 0 6px 10px rgba(0,0,0,0.5); background: #fff1b8; }
-.card.joker-big.sel, .card.joker-small.sel { filter: brightness(1.25); }
+.card.sel { transform: translateY(calc(-14px * var(--cs))); box-shadow: 0 0 0 3px var(--sel), 0 0 12px rgba(47, 140, 255, 0.75), 0 6px 10px rgba(0,0,0,0.5); background: #dcebff; border-color: var(--sel); }
+/* a wild or joker keeps its own face when selected: only the blue ring and the lift say it is selected */
+.card.wild.sel { background: linear-gradient(160deg, #fff3c4, #f6d776); }
+.card.joker-big.sel { background: #c2262e; }
+.card.joker-small.sel { background: #2b2f36; }
+.card.joker-big.sel, .card.joker-small.sel { filter: brightness(1.15); }
+/* the play button and the note under it warn when the wild is about to be used */
+.btn.usewild { box-shadow: 0 0 0 2px #ff5fa2 inset; }
+.btn.usewild .wtag { display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 8px; background: #c2185b; color: #fff; font-size: 11px; font-weight: 800; letter-spacing: 0.04em; vertical-align: 2px; }
+.selinfo .wnote { color: #ff9cc6; font-weight: 700; }
 .card.dim { filter: brightness(0.62); }
 .card.tribute { box-shadow: 0 0 0 3px #ffd34d, 0 0 14px rgba(255, 211, 77, 0.85); }
 .card.tribute.dim { filter: none; }
 .card .gong { position: absolute; right: 2px; top: 2px; background: #c8102e; color: #fff; font-family: var(--font-ui); font-size: 11px; font-weight: 800; line-height: 1; padding: 3px 4px; border-radius: 9px; border: 1.5px solid #ffd34d; }
 
 .actions { display: grid; grid-template-columns: 1fr 1fr 1.5fr; gap: 8px; padding-block: 6px 10px; flex: none; }
-.selinfo { text-align: center; font-size: 13px; min-height: 18px; color: var(--ink-dim); flex: none; }
+.selinfo { min-width: 0; line-height: 1.2; text-align: center; font-size: 13px; min-height: 18px; color: var(--ink-dim); flex: 0 1 auto; }
 .selinfo.bad { color: var(--danger); }
 .selinfo.anti { color: #ffe08a; font-weight: 700; font-size: 14px; }
 .anti-badge { align-self: center; font-size: 40px; font-weight: 800; letter-spacing: 4px; color: #2b0f0c; background: #ffd34d; border-radius: 14px; padding: 6px 18px; box-shadow: 0 0 24px rgba(255, 211, 77, 0.6); }
@@ -438,3 +449,18 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .seatpic.t1 { background: rgba(255,157,122,0.25); color: var(--them); }
 .seatpic.empty { background: transparent; border: 1.5px dashed rgba(255,255,255,0.3); color: var(--ink-dim); font-weight: 400; }
 .swapask { border-color: var(--gold); background: rgba(233,185,73,0.14); }
+
+/* Player stats (online rooms) */
+.plate.tap { cursor: pointer; }
+.statlist { display: flex; flex-direction: column; gap: 6px; }
+.statrow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.05); color: var(--ink); font: inherit; cursor: pointer; }
+.statrow .nm { font-size: 16px; }
+.statrow .sub { font-size: 13px; color: var(--ink-dim); }
+.statrow.here { border-color: rgba(255, 211, 77, 0.45); }
+.statrow.me { background: rgba(255, 211, 77, 0.12); }
+.stattable { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stattable td, .stattable th { padding: 4px 2px; text-align: left; }
+.stattable td.num, .stattable th + th { text-align: right; white-space: nowrap; padding-left: 10px; }
+.stattable tr.sechead th { padding-top: 12px; color: var(--gold); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid rgba(255,255,255,0.12); }
+.stattable tr.sechead th + th { color: var(--ink-dim); text-transform: none; letter-spacing: 0; }
+.stattable tr:not(.sechead) td:first-child { color: var(--ink-dim); }
