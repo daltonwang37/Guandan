@@ -36,11 +36,10 @@ while (d.game.phase !== 'gameOver' && steps++ < 20000) {
   const seat = G.pendingSeats(g)[0];
   if (seat >= 2) { d.deadlines.forEach((x) => { x.at = 0; }); r.onWake(); continue; }
   const a = B.decide(g, seat, 'easy');
-  if (a.type === 'play') {
-    const combo = G.legalCombos(g, seat, g.hands[seat].filter((c) => a.cards.includes(c.id))).find((c) => !a.combo || c.type === a.combo);
-    if (combo && G.isBomb(combo)) bombsSeen[seat]++;
-  }
   r.onMessage(tok[seat], { t: 'act', action: a });
+  // count bombs from what the engine actually played
+  const done = d.game.lastAct[seat];
+  if (a.type === 'play' && done && done.type === 'play' && G.isBomb(done.combo)) bombsSeen[seat]++;
 }
 assert.strictEqual(d.game.phase, 'gameOver');
 handsSeen++;
@@ -49,7 +48,8 @@ assert.ok(ann && bob, 'both people tracked');
 assert.strictEqual(Object.keys(d.statsGame).length, 2, 'computers are not tracked');
 assert.strictEqual(bob.name, 'bob');
 assert.strictEqual(ann.hands, handsSeen);
-assert.strictEqual(ann.first + ann.second + ann.third + ann.last, handsSeen);
+// a place Ann never finished in is missing, not 0
+assert.strictEqual((ann.first || 0) + (ann.second || 0) + (ann.third || 0) + (ann.last || 0), handsSeen);
 assert.strictEqual((ann.bj || 0) + (ann.sj || 0), jokers[0]);
 assert.strictEqual((bob.bj || 0) + (bob.sj || 0), jokers[1]);
 assert.strictEqual(ann.bombs || 0, bombsSeen[0]);
