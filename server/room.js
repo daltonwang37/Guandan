@@ -76,7 +76,7 @@ class Room {
     for (const token of Object.keys(d.players)) {
       const seat = this.seatOf(token);
       this.host.send(token, { t: 'room', room: {
-        code: d.code, started: !!d.game,
+        code: d.code, started: !!d.game, levels: d.game ? d.game.levels : null,
         seats: d.seats.map((s, i) => ({ type: s.type, name: s.name, skill: s.skill, char: s.char || null, connected: connected[i] })),
         you: { seat, isHost: d.host === token, ask: this.askFor(token), asked: this.askBy(token) }
       } });
@@ -167,10 +167,13 @@ class Room {
       if (this.isEmpty()) return this.fail(token, 'No room with that code.', true);
       if (d.players[token]) this.host.kickOthers(token);
       else if (!this.reclaim(token, m.name)) {
-        const open = d.seats.findIndex((s) => s.type === 'open');
-        if (d.game || open < 0) return this.fail(token, d.game ? 'That game has already started.' : 'That room is full.', true);
+        // Before the deal you get an open seat (or a computer's). Once the game is on you come in
+        // without a seat and pick a computer to take over (see 'takeOver').
+        let free = d.seats.findIndex((s) => s.type === 'open');
+        if (free < 0) free = d.seats.findIndex((s) => s.type === 'bot');
+        if (free < 0) return this.fail(token, d.game ? 'That game is full: every seat has a person.' : 'That room is full.', true);
         d.players[token] = { name: cleanName(m.name) };
-        d.seats[open] = { type: 'human', token, name: cleanName(m.name) };
+        if (!d.game) d.seats[free] = { type: 'human', token, name: cleanName(m.name) };
       }
       return this.advance();
     }
@@ -221,6 +224,16 @@ class Room {
       if (this.charsTaken(m.seat).includes(c.id)) return this.fail(token, c.name + ' is already at the table.');
       d.seats[m.seat] = C.seat(c.id);
       if (d.game) G.setBot(d.game, m.seat, d.seats[m.seat]);
+      return this.advance();
+    }
+    if (m.t === 'takeOver') {
+      // someone who joined after the deal takes a computer's seat: its cards, its team, its level
+      const s = d.seats[m.seat];
+      if (!d.game || mySeat >= 0 || !s || s.type !== 'bot') return this.fail(token, 'That seat is not free any more.');
+      const name = d.players[token].name;
+      d.seats[m.seat] = { type: 'human', token, name };
+      G.setHuman(d.game, m.seat, name);
+      for (const t of Object.keys(d.players)) if (t !== token) this.host.send(t, { t: 'note', msg: name + ' joined and took seat ' + (m.seat + 1) + '.' });
       return this.advance();
     }
     if (m.t === 'restart') { if (isHost && d.game && d.game.phase === 'gameOver') this.startGame(); return; }

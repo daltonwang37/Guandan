@@ -57,3 +57,40 @@ r.onMessage('bbbbbbbb', { t: 'swapAsk', seat: 3 });
 assert.deepStrictEqual(r.data.seats.map((s) => s.name), before);
 assert.ok(!r.data.asks);
 console.log('seat tests passed');
+
+// Mid-game: a newcomer joins without a seat and takes over a computer, keeping its cards and level.
+{
+  const out = {};
+  const h2 = { send(t, m) { (out[t] = out[t] || []).push(m); }, online() { return true; }, kickOthers() {}, changed() {}, destroy() {} };
+  const r2 = new Room(newRoomData('WXYZ'), h2);
+  const room = (t) => out[t].filter((m) => m.t === 'room').pop().room;
+  r2.onMessage('hosthost', { t: 'create', name: 'Ann' });
+  r2.onMessage('hosthost', { t: 'start' });
+  const g = r2.data.game, seat = 2, hand = JSON.stringify(g.hands ? g.hands[seat] : null);
+  assert.strictEqual(r2.data.seats[seat].type, 'bot');
+  r2.onMessage('newcomer', { t: 'join', name: 'Dee' });
+  assert.strictEqual(room('newcomer').you.seat, -1);
+  assert.ok(room('newcomer').started && room('newcomer').levels);
+  r2.onMessage('newcomer', { t: 'takeOver', seat });
+  assert.strictEqual(r2.seatOf('newcomer'), seat);
+  assert.strictEqual(r2.data.game.seats[seat].type, 'human');
+  assert.strictEqual(r2.data.game.seats[seat].name, 'Dee');
+  assert.strictEqual(JSON.stringify(g.hands ? g.hands[seat] : null), hand);
+  assert.ok(out.newcomer.some((m) => m.t === 'view' && m.view.seat === seat));
+  assert.ok(out.hosthost.some((m) => m.t === 'note' && /Dee joined/.test(m.msg)));
+  // can't take a person's seat; a second newcomer can take another computer
+  r2.onMessage('third333', { t: 'join', name: 'Eve' });
+  r2.onMessage('third333', { t: 'takeOver', seat: 0 });
+  assert.strictEqual(r2.seatOf('third333'), -1);
+  r2.onMessage('third333', { t: 'takeOver', seat: 1 });
+  r2.onMessage('fourth44', { t: 'join', name: 'Fay' });
+  r2.onMessage('fourth44', { t: 'takeOver', seat: 3 });
+  assert.deepStrictEqual(r2.data.seats.map((s) => s.type), ['human', 'human', 'human', 'human']);
+  r2.onMessage('fifth555', { t: 'join', name: 'Gus' });
+  assert.ok(out.fifth555.some((m) => m.t === 'error' && m.fatal));
+  // same-name rejoin still works mid-game for the newcomer
+  h2.online = (t) => t !== 'newcomer';
+  r2.onMessage('newphone', { t: 'join', name: 'dee' });
+  assert.strictEqual(r2.seatOf('newphone'), seat);
+  console.log('mid-game takeover tests passed');
+}

@@ -662,6 +662,16 @@
     return true;
   }
 
+  // A person takes over a computer's seat mid-game, keeping its cards and its team's level.
+  function setHuman(state, seat, name) {
+    var s = state.seats[seat];
+    if (!s || s.type !== 'bot') return false;
+    var old = seatName(state, seat);
+    state.seats[seat] = { type: 'human', name: name };
+    log(state, name + ' takes over from ' + old + '.');
+    return true;
+  }
+
   return {
     setupTribute: setupTribute, // exported for tests
     DEFAULT_RULES: DEFAULT_RULES, SJ: SJ, BJ: BJ, LEVEL_VALUE: LEVEL_VALUE, SUIT_SYMBOL: SUIT_SYMBOL,
@@ -670,6 +680,6 @@
     classify: classify, beats: beats, isBomb: isBomb, strength: strength, candidates: candidates,
     groupHand: groupHand, team: team, partner: partner, createGame: createGame, startHand: startHand,
     applyAction: applyAction, legalCombos: legalCombos, mustBeat: mustBeat, returnOptions: returnOptions,
-    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, highestTributeCard: highestTributeCard, tributePause: tributePause
+    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, setHuman: setHuman, highestTributeCard: highestTributeCard, tributePause: tributePause
   };
 });
