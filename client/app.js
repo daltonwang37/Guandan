@@ -636,7 +636,7 @@
       ws.onopen = function () { retries = 0; send(msg); };
       ws.onmessage = function (ev) {
         var m = JSON.parse(ev.data);
-        if (m.t === 'room') { room = m.room; store('gd.room', room.code); rememberRoom(room.code, room.started ? '' : 'in the lobby'); if (!room.started) showLobby(); }
+        if (m.t === 'room') { room = m.room; store('gd.room', room.code); rememberRoom(room.code, room.started ? '' : 'in the lobby'); if (!room.started) showLobby(); else if (room.you.seat < 0) showTakeover(); }
         else if (m.t === 'view') {
           if (room) rememberRoom(room.code, 'you ' + G.rankName(m.view.levels[G.team(m.view.seat)]) + ', them ' + G.rankName(m.view.levels[1 - G.team(m.view.seat)]));
           onView(m.view);
@@ -766,6 +766,33 @@
       me.isHost ? h('button', { class: 'btn primary', id: 'start-room', text: 'Start game', onclick: function () { ctrl.send({ t: 'start' }); } })
         : h('p', { class: 'note', text: 'Waiting for the host to start the game.' })
     ].concat(roomExits(false)))].concat(keepOpen));
+  }
+
+  // Joined after the deal: pick a computer player to take over. You get its cards, its partner
+  // and its team's level, and play on from wherever the hand is.
+  function showTakeover() {
+    var lv = room.levels || [2, 2];
+    function who(s) { var c = s.type === 'bot' ? C.get(s.char) : null; return s.type === 'human' ? s.name : c ? c.name : s.name || 'Computer'; }
+    var bots = room.seats.map(function (s, i) { return { s: s, i: i }; }).filter(function (x) { return x.s.type === 'bot'; });
+    var rows = bots.map(function (x) {
+      var i = x.i, s = x.s, c = C.get(s.char), t = i % 2, partner = room.seats[(i + 2) % 4];
+      return h('div', { class: 'seatrow' + (c ? ' bot' : '') }, [
+        c ? faceEl(c.id, 40) : h('span', { class: 'seatpic t' + t, text: '🤖' }),
+        h('span', { class: 'who' }, [
+          h('span', { class: 'nmrow' }, [h('b', { text: who(s) }), h('span', { class: 'tag t' + t, text: (t === 0 ? 'Team A' : 'Team B') + ' · ' + G.rankName(lv[t]) })]),
+          h('span', { class: 'title', text: 'Partner: ' + who(partner) + (partner.type === 'bot' ? ' (computer)' : '') })
+        ]),
+        h('span', { class: 'ctl' }, [h('button', { class: 'btn small primary', id: 'take-' + i, text: 'Take this seat', 'aria-label': 'Take over seat ' + (i + 1) + ' from ' + who(s), onclick: function () { ctrl.send({ t: 'takeOver', seat: i }); } })])
+      ]);
+    });
+    app.replaceChildren(h('div', { class: 'screen menu' }, [
+      h('div', { class: 'panel' }, [h('p', { text: 'Room code' }), h('div', { class: 'code', id: 'room-code-show', text: room.code })]),
+      h('div', { class: 'panel', id: 'takeover' }, [
+        h('h2', { text: 'This game has already started' }),
+        h('p', { text: bots.length ? 'Take over from a computer player. You get their cards, their partner and their team\'s level, and play on from where the hand is now.' : 'Every seat has a person now. Wait here, or come back later.' }),
+        h('div', { class: 'seatlist' }, rows)
+      ])
+    ].concat(roomExits(false))));
   }
 
   // ---------- table ----------
@@ -1465,6 +1492,11 @@
       (v.phase === 'handOver' || v.phase === 'gameOver') ? h('button', { class: 'btn primary', text: 'Show hand result', onclick: function () { dismissedResult = 0; showResult(); } }) : null,
       groups.length ? h('button', { class: 'btn', id: 'btn-ungroup-all', text: 'Ungroup all my cards (' + groups.length + (groups.length > 1 ? ' groups)' : ' group)'), onclick: function () { closeOverlay(); ungroupAll(); } }) : null,
       botLevels(v),
+      ctrl.mode === 'online' && room && v.seats.some(function (s) { return s.type === 'bot'; }) ? h('button', { class: 'btn', id: 'invite-mid', text: 'Invite a friend to take a computer\'s seat', onclick: function () {
+        var link = location.origin + location.pathname + '?room=' + room.code;
+        var done = function () { toast('Invite link copied. Your friend can take over any computer player.'); };
+        try { navigator.clipboard.writeText(link).then(done, function () { toast(link); }); } catch (e) { toast(link); }
+      } }) : null,
       ctrl.mode === 'online' ? h('button', { class: 'btn', id: 'stats-game', text: '📊 Player stats', onclick: showStats }) : null,
       h('p', { text: 'Recent plays' }),
       h('div', null, v.log.slice(-12).reverse().map(function (l) { return h('div', { class: 'logline', text: l.msg }); })),

@@ -334,12 +334,15 @@ console.log('team play tests passed');
   back.onMessage('newphone99', { t: 'join', name: 'mei ling' });
   assert.strictEqual(back.data.seats[1].token, 'newphone99', 'seat reclaimed by name');
   assert.ok(!back.data.players.guesttoken && back.data.players.newphone99);
-  // a stranger cannot take a started game, and cannot take a connected seat by name
+  // a stranger cannot take a connected seat by name: they come in without a seat
+  // (and may take over a computer; see test/seats.test.js)
   up.add('newphone99');
   sent.length = 0;
   back.host.send = (t, m) => sent.push([t, m]);
   back.onMessage('strangerxx', { t: 'join', name: 'Mei Ling' });
-  assert.ok(sent.some(([t, m]) => t === 'strangerxx' && m.fatal), 'connected seat is not taken');
+  assert.strictEqual(back.data.seats[1].token, 'newphone99', 'connected seat is not taken');
+  assert.strictEqual(back.seatOf('strangerxx'), -1);
+  back.onMessage('strangerxx', { t: 'leave' });
   // only the host closes the room
   back.onMessage('newphone99', { t: 'close' });
   assert.strictEqual(gone, false, 'guest cannot close the room');
