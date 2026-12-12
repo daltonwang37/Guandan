@@ -36,6 +36,7 @@
   function dealt(g, seat) {
     var cards = g.hands[seat].slice(), t = g.tribute;
     if (t && !t.anti) t.gifts.forEach(function (gf) {
+      if (!gf.card) return; // still being chosen: the card is in the payer's hand
       if (gf.to === seat) cards = cards.filter(function (c) { return c.id !== gf.card.id; });
       if (gf.from === seat) cards.push(gf.card);
     });

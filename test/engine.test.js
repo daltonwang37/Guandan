@@ -197,6 +197,33 @@ console.log('level A tests passed');
   // every seat sees both tribute cards and both returned cards; computer players pause before leading
   for (let s = 0; s < 4; s++) eq(G.viewFor(st, s).tribute.gifts.every(g => g.card && g.returned && g.returned.id), true, 'tribute public to seat ' + s);
   eq(G.tributePause(st), true);
+  // a person holding their highest value in more than one suit chooses which card to give
+  {
+    const mkH = (order, hands, humans) => {
+      const st = G.createGame({ seed: 1, seats: [0, 1, 2, 3].map(i => ({ type: humans.includes(i) ? 'human' : 'bot', name: 'P' + i })) });
+      st.level = 2; st.prev = { order }; st.hands = hands.map(h => fill(H(h))); st.handNo = 2;
+      G.setupTribute(st); return st;
+    };
+    let t = mkH([0, 1, 2, 3], ['', '', '', 'AS AD KD'], [3]);
+    eq(t.phase, 'tribute'); eq(G.pendingSeats(t).join(), '3'); eq(t.tribute.gifts[0].card, null); eq(t.tribute.gifts[0].to, 0);
+    eq(G.tributeOptions(t.hands[3], 2).map(c => c.suit).sort().join(), 'D,S');
+    eq(G.viewFor(t, 1).tribute.gifts[0].card, null);
+    assert(!G.applyAction(t, 3, { type: 'tribute', card: t.hands[3].find(c => c.rank === 13).id }).ok, 'must give a highest card');
+    assert(!G.applyAction(t, 0, { type: 'return', card: t.hands[0][0].id }).ok, 'no return before the tribute');
+    const ad = t.hands[3].find(c => c.rank === 14 && c.suit === 'D');
+    assert(G.applyAction(t, 3, { type: 'tribute', card: ad.id }).ok);
+    eq(t.phase, 'return'); eq(t.tribute.gifts[0].card.id, ad.id); assert(t.hands[0].includes(ad)); eq(t.hands[3].length, 26);
+    // no choice (two of the same suit, or a single card): given at once, as before
+    t = mkH([0, 1, 2, 3], ['', '', '', 'AS AS KD'], [3]); eq(t.phase, 'return');
+    t = mkH([0, 1, 2, 3], ['', '', '', '2H AS KD'], [3]); eq(t.phase, 'return'); eq(t.tribute.gifts[0].card.rank, 14);
+    // double tribute: the computer's card is given at once, the person's waits; both go over together
+    t = mkH([0, 2, 1, 3], ['', 'KS KH', '', 'SJ'], [1]);
+    eq(t.phase, 'tribute'); eq(G.pendingSeats(t).join(), '1');
+    eq(t.tribute.gifts.find(g => g.from === 3).card.rank, 16); eq(t.hands[0].length, 27, 'not handed over yet');
+    const a = B.decide(t, 1, 'normal'); eq(a.type, 'tribute', 'a computer covering the seat picks too');
+    assert(G.applyAction(t, 1, { type: 'tribute', card: t.hands[1].find(c => c.rank === 13 && c.suit === 'H').id }).ok);
+    eq(t.phase, 'return'); eq(t.hands[0].length, 28); eq(t.hands[2].length, 28); eq(t.tribute.gifts.find(g => g.to === 2).card.suit, 'H');
+  }
   // double tribute tie: the payer sitting after first place pays first place and leads
   st = mk([2, 0, 3, 1], ['', 'AS', '', 'AD']);
   eq(st.tribute.gifts.find(g => g.to === 2).from, 3); eq(st.tribute.leader, 3);

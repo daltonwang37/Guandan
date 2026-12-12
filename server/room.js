@@ -221,7 +221,7 @@ class Room {
       const a = m.action || {};
       if (a.type === 'next' && !isHost) return this.fail(token, 'Only the host deals the next hand.');
       const act = a.type === 'play' ? { type: 'play', cards: (Array.isArray(a.cards) ? a.cards : []).slice(0, 10).map(Number), combo: String(a.combo || '') }
-        : a.type === 'return' ? { type: 'return', card: Number(a.card) } : { type: a.type === 'next' ? 'next' : 'pass' };
+        : a.type === 'return' || a.type === 'tribute' ? { type: a.type, card: Number(a.card) } : { type: a.type === 'next' ? 'next' : 'pass' };
       const res = this.apply(mySeat, act);
       if (!res.ok) return this.fail(token, res.error);
       return this.advance();

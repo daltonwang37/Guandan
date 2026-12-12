@@ -63,8 +63,11 @@
       setTimeout(function () { if (view && view.handNo === v.handNo) outFx(out, v.finished.length, v); }, app.querySelector('.fxlayer') ? 1100 : 0);
     }
     var myTurn = v.phase === 'play' && v.turn === v.seat && v.hand.length;
-    var returning = v.phase === 'return' && v.tribute && v.tribute.gifts.some(function (g) { return g.to === v.seat && !g.returned; });
-    var wasReturning = prev && prev.phase === 'return' && prev.tribute && prev.tribute.gifts.some(function (g) { return g.to === v.seat && !g.returned; });
+    var picking = function (x) {
+      return x && x.tribute && (x.phase === 'return' && x.tribute.gifts.some(function (g) { return g.to === x.seat && !g.returned; }) ||
+        x.phase === 'tribute' && x.tribute.gifts.some(function (g) { return g.from === x.seat && !g.card; }));
+    };
+    var returning = picking(v), wasReturning = picking(prev);
     if (myTurn && !(prev && prev.phase === 'play' && prev.turn === v.seat)) { fx.turnAt = now; yourTurnFx(v, false); }
     else if (returning && !wasReturning) yourTurnFx(v, true);
     turnTitle(myTurn || returning);
@@ -80,7 +83,7 @@
     var show = function () {
       if (!view || view.handNo !== v.handNo) return;
       var layer = h('div', { class: 'fxlayer turnfx', 'aria-hidden': 'true' }, [
-        h('div', { class: 'boom' }, [h('b', { text: 'Your turn' }), ret ? h('span', { text: 'Pick a card to return' }) : null])
+        h('div', { class: 'boom' }, [h('b', { text: 'Your turn' }), ret ? h('span', { text: v.phase === 'tribute' ? 'Pick your tribute card' : 'Pick a card to return' }) : null])
       ]);
       app.appendChild(layer);
       setTimeout(function () { layer.remove(); }, 1650);
@@ -572,6 +575,7 @@
   function localDelay(state) {
     // after a tribute, give everyone time to see the cards face up on the table
     if (state.phase === 'return') return 3200;
+    if (state.phase === 'tribute') return 1350;
     if (G.tributePause(state)) return 4200;
     if (!state.trick) return 1350;
     var c = state.trick.last && state.trick.last.combo;
@@ -914,6 +918,16 @@
     if (!view || view.phase !== 'return' || !view.tribute) return null;
     return view.tribute.gifts.find(function (g) { return g.to === view.seat && !g.returned; }) || null;
   }
+  // You owe tribute and hold your highest card in more than one suit: you choose which to give.
+  function pendingTribute() {
+    if (!view || view.phase !== 'tribute' || !view.tribute) return null;
+    return view.tribute.gifts.find(function (g) { return g.from === view.seat && !g.card; }) || null;
+  }
+  // Whether this card may be given (tribute) or sent back (return) right now.
+  function pickOk(c) {
+    var opts = pendingTribute() ? G.tributeOptions(view.hand, view.level) : pendingReturn() ? G.returnOptions(view.hand, view.level, view.rules) : [];
+    return opts.some(function (o) { return o.id === c.id; });
+  }
   function selectedCards() { return view.hand.filter(function (c) { return selected[c.id]; }); }
   // ---------- auto pass ----------
   // When you can't beat the play on the table, the game passes for you after a short pause
@@ -990,6 +1004,13 @@
     renderGame();
     if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
+    // announce a tribute card a person chose (the suit was theirs to pick) to the whole table
+    if (v.tribute && !v.tribute.anti && prev && prev.handNo === v.handNo && prev.phase === 'tribute' && prev.tribute) {
+      var gave = v.tribute.gifts.filter(function (g, i) { return g.card && !(prev.tribute.gifts[i] || {}).card; });
+      if (gave.length) setTimeout(function () {
+        toast(gave.map(function (g) { return '贡 ' + (g.from === v.seat ? 'You' : v.seats[g.from].name) + ' gave ' + G.cardName(g.card) + ' to ' + toName(g.to); }).join(' · '));
+      }, 0);
+    }
     // announce every return tribute to the whole table
     if (v.tribute && !v.tribute.anti && prev && prev.handNo === v.handNo && prev.tribute) {
       var news = v.tribute.gifts.filter(function (g, i) { return g.returned && !(prev.tribute.gifts[i] || {}).returned; });
@@ -1010,6 +1031,7 @@
     if (!t) return '';
     if (t.anti) return '抗贡 Anti-tribute: no tribute this hand. ' + who(t.leader) + (t.leader === v.seat ? ' lead.' : ' leads.');
     return t.gifts.map(function (g) {
+      if (!g.card) return who(g.from) + (g.from === v.seat ? ' are' : ' is') + ' choosing a tribute card for ' + toName(g.to);
       var back = g.returned ? ', got back ' + G.cardName(g.returned) : '';
       if (g.to === v.seat && !g.returned) return 'Tribute from ' + who(g.from) + ': ' + G.cardName(g.card) + ' (marked 贡 in your hand)';
       return who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + who(g.to) + back;
@@ -1017,7 +1039,7 @@
   }
   // The tribute is face up on the table for everyone: from the deal until the first card is played,
   // each payer's spot shows the card they gave (贡) and each receiver's spot the card they sent back (还).
-  function tributeOnTable(v) { return v && v.tribute && !v.tribute.anti && (v.phase === 'return' || v.fresh); }
+  function tributeOnTable(v) { return v && v.tribute && !v.tribute.anti && (v.phase === 'tribute' || v.phase === 'return' || v.fresh); }
   function toName(s) { return s === view.seat ? 'you' : view.seats[s].name; }
   function tribCardEl(c, mark, cls) {
     var m = cardEl(c, 'mini ' + cls), t = fx.tribSeen[c.id] || (fx.tribSeen[c.id] = Date.now());
@@ -1032,7 +1054,8 @@
     var got = v.tribute.gifts.find(function (g) { return g.to === s; });
     if (!gave && !got) return null;
     var box = h('div', { class: 'played trib' }), row = h('div', { class: 'cards' }), label;
-    if (gave) {
+    if (gave && !gave.card) label = 'Choosing a tribute…';
+    else if (gave) {
       row.appendChild(tribCardEl(gave.card, '贡', 'tribcard'));
       label = '贡 Tribute to ' + toName(gave.to);
       box.title = (s === v.seat ? 'You' : v.seats[s].name) + ' gave ' + G.cardName(gave.card) + ' as tribute to ' + toName(gave.to);
@@ -1055,7 +1078,7 @@
   var STAGE_MS = 4000;
   function stageOn(v) {
     if (!tributeOnTable(v) || fx.stageHidden === v.handNo) return false;
-    return v.phase === 'return' || (fx.tribDone && fx.tribDone.hand === v.handNo && since(fx.tribDone.at) < STAGE_MS);
+    return v.phase === 'return' || v.phase === 'tribute' || (fx.tribDone && fx.tribDone.hand === v.handNo && since(fx.tribDone.at) < STAGE_MS);
   }
   function stageWho(s) {
     var seat = view.seats[s];
@@ -1069,7 +1092,7 @@
     v.tribute.gifts.forEach(function (g) {
       rows.push(h('div', { class: 'srow gift' }, [
         h('span', { class: 'tag', text: '贡' }), stageWho(g.from), h('span', { class: 'arrow', text: '→' }),
-        tribCardEl(g.card, '贡', 'scard tribcard'), h('span', { class: 'arrow', text: '→' }), stageWho(g.to)
+        g.card ? tribCardEl(g.card, '贡', 'scard tribcard') : h('span', { class: 'mini scard blank', text: '?' }), h('span', { class: 'arrow', text: '→' }), stageWho(g.to)
       ]));
       rows.push(h('div', { class: 'srow ret' + (g.returned ? '' : ' wait') }, [
         h('span', { class: 'tag', text: '还' }), stageWho(g.to), h('span', { class: 'arrow', text: '→' }),
@@ -1077,11 +1100,13 @@
         h('span', { class: 'arrow', text: '→' }), stageWho(g.from)
       ]));
     });
-    var done = v.phase !== 'return';
+    var done = v.phase !== 'return' && v.phase !== 'tribute', choosing = v.phase === 'tribute';
+    var payer = v.tribute.gifts.filter(function (g) { return !g.card; }).map(function (g) { return g.from === v.seat ? 'you' : v.seats[g.from].name; });
     return h('div', { class: 'tribstage', role: 'status', 'aria-label': 'Tribute this hand', onclick: function () { fx.stageHidden = v.handNo; renderGame(); } }, [
-      h('div', { class: 'stitle' }, [h('b', { text: '贡 Tribute' }), h('span', { text: done ? ' · all returned' : v.tribute.gifts.length > 1 ? ' · both returns shown together…' : ' · waiting for the return…' })]),
+      h('div', { class: 'stitle' }, [h('b', { text: '贡 Tribute' }), h('span', { text: choosing ? ' · waiting for ' + payer.join(' and ') + ' to choose…' : done ? ' · all returned' : v.tribute.gifts.length > 1 ? ' · both returns shown together…' : ' · waiting for the return…' })]),
       h('div', { class: 'srows' }, rows),
-      pendingReturn() ? h('div', { class: 'shint you', text: '↓ Pick a card below to return to ' + v.seats[pendingReturn().from].name })
+      pendingTribute() ? h('div', { class: 'shint you', text: '↓ Pick which card to give ' + v.seats[pendingTribute().to].name })
+        : pendingReturn() ? h('div', { class: 'shint you', text: '↓ Pick a card below to return to ' + v.seats[pendingReturn().from].name })
         : h('div', { class: 'shint', text: 'Tap to hide · 贡 button shows it again' })
     ]);
   }
@@ -1090,13 +1115,13 @@
     var v = view, t = v && v.tribute;
     if (!t) return;
     if (t.anti) return showAntiTribute();
-    if (tributeOnTable(v) && fx.stageHidden === v.handNo && v.phase === 'return') { fx.stageHidden = 0; return renderGame(); }
+    if (tributeOnTable(v) && fx.stageHidden === v.handNo && (v.phase === 'return' || v.phase === 'tribute')) { fx.stageHidden = 0; return renderGame(); }
     var Who = function (s) { return s === v.seat ? 'You' : v.seats[s].name; };
     var rows = [];
     t.gifts.forEach(function (g) {
       rows.push(h('div', { class: 'tribrow' }, [
-        h('span', { class: 'gong', text: '贡' }), cardEl(g.card, 'mini'),
-        h('span', { class: 'who', text: Who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + toName(g.to) })
+        h('span', { class: 'gong', text: '贡' }), g.card ? cardEl(g.card, 'mini') : h('span', { class: 'mini blank', text: '?' }),
+        h('span', { class: 'who', text: g.card ? Who(g.from) + ' gave ' + G.cardName(g.card) + ' to ' + toName(g.to) : (g.from === v.seat ? 'You are' : Who(g.from) + ' is') + ' choosing which card to give ' + toName(g.to) })
       ]));
       rows.push(h('div', { class: 'tribrow' }, [
         h('span', { class: 'gong ret', text: '还' }), g.returned ? cardEl(g.returned, 'mini') : h('span', { class: 'mini blank' + (g.ready ? ' ready' : ''), text: g.ready ? '✓' : '?' }),
@@ -1105,7 +1130,7 @@
           : (g.to === v.seat ? 'You are' : Who(g.to) + ' is') + ' choosing a card to return to ' + toName(g.from) })
       ]));
     });
-    var leads = v.phase === 'return' || v.fresh;
+    var leads = v.phase === 'return' || v.phase === 'tribute' || v.fresh;
     overlay([
       h('h2', { text: 'Tribute this hand' }),
       h('div', { class: 'tribrows' }, rows),
@@ -1134,11 +1159,13 @@
     var right = (me + 1) % 4, top = (me + 2) % 4, left = (me + 3) % 4;
     var W = Math.min(app.clientWidth || 375, 520) - 16;
     var myTurn = v.phase === 'play' && v.turn === me;
-    var ret = pendingReturn();
+    var ret = pendingReturn(), trib = pendingTribute(), pick = ret || trib;
     var lv = G.rankName(v.level);
 
     var status, you = false, waitTeam = -1;
     if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
+    else if (trib) { var tb = G.highestTributeCard(v.hand, v.level); status = 'Your tribute to ' + v.seats[trib.to].name + ': choose which ' + (G.isJoker(tb) ? 'joker' : G.rankName(tb.rank)) + ' to give.'; you = true; }
+    else if (v.phase === 'tribute') status = 'Waiting for ' + v.tribute.gifts.filter(function (g) { return !g.card; }).map(function (g) { return v.seats[g.from].name; }).join(' and ') + ' to choose a tribute card…';
     else if (v.phase === 'return') status = 'Waiting for the return tribute…';
     else if (myTurn && autoPassWaiting(v)) { status = autoPassStatus(v); you = true; }
     else if (myTurn) { status = currentToBeat() ? 'Your turn. Beat ' + G.comboName(currentToBeat()) + ' or pass.' : 'Your lead. Play any combination.'; you = true; }
@@ -1157,6 +1184,10 @@
       if (!all.length) { info = 'Not a valid combination'; bad = true; }
       else if (!legal.length && myTurn) { info = G.comboName(all[all.length - 1]) + ' does not beat the play'; bad = true; }
       else info = (legal.length ? legal : all).map(G.comboName).join(' or ');
+    } else if (pick && sel.length > 1) {
+      info = 'Pick one card to ' + (trib ? 'give' : 'return') + ', or group these';
+    } else if (pick && sel.length === 1 && !pickOk(sel[0])) {
+      info = trib ? 'Give one of your highest cards' : 'You cannot return that card'; bad = true;
     } else if (v.tribute && v.tribute.anti && v.fresh) {
       // keep the anti-tribute visible until the first card of the hand is played
       // (a real tribute is shown face up on the table instead)
@@ -1165,7 +1196,7 @@
     // say plainly when the selection uses the wild, so it is never played by accident
     var usesWild = v.phase === 'play' && sel.some(function (c) { return G.isWild(c, v.level); });
 
-    var gact = !ret && v.hand.length ? groupAction(sel) : '';
+    var gact = v.hand.length ? groupAction(sel) : '';
     var game = h('div', { class: 'screen' + (big() ? ' bigcards' : '') + (fourColor() ? ' four' : ''), id: 'game' }, [
       h('div', { class: 'score' }, [
         h('div', { class: 'team us' + (v.levelTeam === myTeam ? ' declarer' : ''), title: 'Your team level' }, ['Us ', h('b', { text: G.rankName(v.levels[myTeam]) })]),
@@ -1192,10 +1223,10 @@
         gact ? h('button', { class: 'grpbtn', id: 'btn-group', text: gact === 'group' ? 'Group' : 'Ungroup', 'aria-label': gact === 'group' ? 'Group the selected cards' : 'Ungroup these cards', onclick: function () { doGroup(sel); } }) : null,
         h('button', { class: 'zoombtn' + (zoom > 1.01 ? ' on' : ''), id: 'btn-zoom', 'aria-label': zoom > 1.01 ? 'Zoom out to see your whole hand' : 'Zoom in on your cards', text: zoom > 1.01 ? '1×' : '🔍', onclick: function () { setZoom(zoom > 1.01 ? 1 : 1.7); } })
       ]),
-      handWrapEl(W, ret, myTurn),
-      ret ? h('div', { class: 'actions' }, [
+      handWrapEl(W, ret, myTurn, trib),
+      pick ? h('div', { class: 'actions' }, [
         h('span'), h('span'),
-        h('button', { class: 'btn primary', id: 'btn-return', text: 'Return card', disabled: sel.length === 1 ? null : '', onclick: function () { ctrl.act({ type: 'return', card: sel[0].id }); selected = {}; } })
+        h('button', { class: 'btn primary', id: trib ? 'btn-tribute' : 'btn-return', text: trib ? 'Give tribute' : 'Return card', disabled: sel.length === 1 && pickOk(sel[0]) ? null : '', onclick: function () { ctrl.act({ type: trib ? 'tribute' : 'return', card: sel[0].id }); selected = {}; } })
       ]) : h('div', { class: 'actions' }, [
         h('button', { class: 'btn', id: 'btn-pass', text: 'Pass', disabled: myTurn && currentToBeat() ? null : '', onclick: function () { selected = {}; ctrl.act({ type: 'pass' }); } }),
         h('button', { class: 'btn', id: 'btn-hint', text: sel.length && !myTurn ? 'Clear' : 'Hint', disabled: v.phase === 'play' && v.hand.length ? null : '', onclick: myTurn ? doHint : function () { selected = {}; renderGame(); } }),
@@ -1274,12 +1305,12 @@
     if (ih <= 640) return 200;
     return Math.round(Math.max(big() ? 262 : 236, Math.min(330, ih * 0.35)));
   }
-  function handWrapEl(W, ret, myTurn) {
+  function handWrapEl(W, ret, myTurn, trib) {
     var H = handHeight();
-    var scroller = h('div', { class: 'handscroll' + (zoom > 1.01 ? ' zoomed' : '') }, [handEl(W, H, ret)]);
-    return h('div', { class: 'handwrap' + (myTurn || ret ? ' myturn' : ''), style: 'height:' + H + 'px' }, [scroller]);
+    var scroller = h('div', { class: 'handscroll' + (zoom > 1.01 ? ' zoomed' : '') }, [handEl(W, H, ret, trib)]);
+    return h('div', { class: 'handwrap' + (myTurn || ret || trib ? ' myturn' : ''), style: 'height:' + H + 'px' }, [scroller]);
   }
-  function handEl(W, wrapH, ret) {
+  function handEl(W, wrapH, ret, trib) {
     var v = view, level = v.level, z = zoom;
     var hand = h('div', { class: 'hand', id: 'hand' });
     // grouped cards first, one column per group (read top to bottom, low to high), then the rest by rank
@@ -1314,7 +1345,8 @@
     var contentW = W * z, contentH = Math.max(wrapH, used * z);
     hand.style.width = contentW + 'px'; hand.style.height = contentH + 'px';
     hand.style.setProperty('--cs', String(cs * z));
-    var options = ret ? G.returnOptions(v.hand, level, v.rules) : null;
+    var options = trib ? G.tributeOptions(v.hand, level) : ret ? G.returnOptions(v.hand, level, v.rules) : null;
+    var pick = !!(ret || trib);
     cols.forEach(function (col, ci) {
       if (col.grp) {
         // a tinted tray behind each group
@@ -1336,23 +1368,24 @@
         e.dataset.id = c.id;
         var tag = ri && e.querySelector('.lv'); if (tag) tag.remove(); // the LV tag once per column, on the front card (WILD shows on every wild)
         e.setAttribute('role', 'button'); e.tabIndex = 0;
-        if (col.grp) { e.classList.add('grp'); if (!ret) e.setAttribute('aria-label', G.cardName(c) + ', in a group of ' + col.length); }
+        if (col.grp) { e.classList.add('grp'); if (!pick) e.setAttribute('aria-label', G.cardName(c) + ', in a group of ' + col.length); }
         if (selected[c.id]) e.classList.add('sel');
         if (dealing) { e.classList.add('dealt'); e.style.animationDelay = animDelay(dealing, (k++) * 28); }
         if (options && options.indexOf(c) < 0) e.classList.add('dim');
         // mark the tribute card you just received until you have given the return tribute
         if (ret && ret.card && ret.card.id === c.id) { e.classList.add('tribute'); e.appendChild(h('span', { class: 'gong', text: '贡' })); e.setAttribute('aria-label', G.cardName(c) + ', tribute card received'); }
-        e.addEventListener('click', function () { if (Date.now() - pinchEnded < 350) return; toggle(c, !!ret); });
-        e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(c, !!ret); } });
+        e.addEventListener('click', function () { if (Date.now() - pinchEnded < 350) return; toggle(c, pick); });
+        e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(c, pick); } });
         hand.appendChild(e);
       });
     });
     return hand;
   }
-  function toggle(c, single) {
-    var gi = single ? -1 : groupOf(c.id);
-    if (single) { var was = selected[c.id]; selected = {}; if (!was) selected[c.id] = 1; }
-    else if (gi >= 0) {
+  // While choosing a tribute or return card (`picking`), each tap selects one card, even inside a
+  // group, so any card can be picked; selecting several still lets you Group them.
+  function toggle(c, picking) {
+    var gi = picking ? -1 : groupOf(c.id);
+    if (gi >= 0) {
       // a grouped card selects or clears its whole group
       var on = !groups[gi].every(function (id) { return selected[id]; });
       groups[gi].forEach(function (id) { if (on) selected[id] = 1; else delete selected[id]; });

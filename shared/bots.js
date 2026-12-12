@@ -114,6 +114,8 @@
 
   function decide(state, seat, skill, random, opts) {
     random = random || Math.random;
+    // a computer paying tribute with a suit choice gives its first highest card
+    if (state.phase === 'tribute') return { type: 'tribute', card: G.highestTributeCard(state.hands[seat], state.level).id };
     // 'old-easy' .. 'old-expert' reach the earlier styles directly (for testing).
     if (/^old-/.test(skill)) skill = skill.slice(4);
     else {

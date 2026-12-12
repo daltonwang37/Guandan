@@ -372,6 +372,20 @@
     return best;
   }
 
+  // Every card the payer may give: the non-wild cards of their highest value. With two decks
+  // these can differ in suit (A♠ or A♦); a person chooses which, a computer takes the first.
+  function tributeOptions(hand, level) {
+    var best = highestTributeCard(hand, level);
+    if (!best) return [];
+    return hand.filter(function (c) { return !isWild(c, level) && value(c, level) === value(best, level); });
+  }
+  // True when the choice matters: the options come in more than one suit.
+  function tributeChoice(hand, level) {
+    var suits = {};
+    tributeOptions(hand, level).forEach(function (c) { suits[c.suit] = 1; });
+    return Object.keys(suits).length > 1;
+  }
+
   function setupTribute(state) {
     var prev = state.prev.order, level = state.level;
     var first = prev[0];
@@ -389,27 +403,47 @@
       beginPlay(state, first);
       return;
     }
-    var gifts = payers.map(function (p) { return { from: p, card: highestTributeCard(state.hands[p], level) }; });
+    // Who gives to whom only depends on the value of each payer's best card, so it is settled now.
+    // A person holding that value in more than one suit picks the suit first (phase 'tribute').
+    var gifts = payers.map(function (p) {
+      var c = highestTributeCard(state.hands[p], level);
+      return { from: p, best: c, card: null, pick: state.seats[p].type === 'human' && tributeChoice(state.hands[p], level) };
+    });
     if (doubleDown) {
       // The bigger tribute goes to first place. RULE GUESS: on a tie, the payer
       // sitting after first place (in turn order) gives to first place.
       gifts.sort(function (a, b) {
-        var d = value(b.card, level) - value(a.card, level);
+        var d = value(b.best, level) - value(a.best, level);
         if (d) return d;
         return ((a.from - first + 4) % 4) - ((b.from - first + 4) % 4);
       });
     }
     gifts.forEach(function (gft, i) {
       gft.to = receivers[i];
-      removeCards(state.hands[gft.from], [gft.card.id]);
-      state.hands[gft.to].push(gft.card);
-      state.hands[gft.to] = sortCards(state.hands[gft.to], level);
       gft.returned = null;
-      log(state, seatName(state, gft.from) + ' gives ' + cardName(gft.card) + ' as tribute to ' + seatName(state, gft.to) + '.');
+      if (!gft.pick) giveTribute(state, gft, gft.best);
+      delete gft.best; delete gft.pick;
     });
     state.tribute = { anti: false, gifts: gifts, payers: payers, leader: gifts[0].from };
-    state.phase = 'return';
     state.turn = null;
+    state.phase = 'tribute';
+    finishTribute(state);
+  }
+
+  // The payer's chosen card leaves their hand at once (it is shown face up to the table).
+  function giveTribute(state, gft, card) {
+    removeCards(state.hands[gft.from], [card.id]);
+    gft.card = card;
+  }
+  // Once every tribute card is chosen they are handed over together and the returns begin.
+  function finishTribute(state) {
+    if (!state.tribute.gifts.every(function (g) { return g.card; })) return;
+    state.tribute.gifts.forEach(function (gft) {
+      state.hands[gft.to].push(gft.card);
+      state.hands[gft.to] = sortCards(state.hands[gft.to], state.level);
+      log(state, seatName(state, gft.from) + ' gives ' + cardName(gft.card) + ' as tribute to ' + seatName(state, gft.to) + '.');
+    });
+    state.phase = 'return';
   }
 
   // The returned card must be 10 or lower in natural rank (rules.returnTributeMaxRank).
@@ -460,6 +494,18 @@
   function mustBeat(state) { return state.trick && state.trick.last ? state.trick.last.combo : null; }
 
   function applyAction(state, seat, action) {
+    if (state.phase === 'tribute') {
+      if (action.type !== 'tribute') return err('Waiting for the tribute.');
+      var tg = state.tribute.gifts.find(function (g) { return g.from === seat && !g.card; });
+      if (!tg) return err('You have no tribute to give.');
+      var tc = state.hands[seat].find(function (c) { return c.id === action.card; });
+      if (!tc) return err('That card is not in your hand.');
+      if (tributeOptions(state.hands[seat], state.level).indexOf(tc) < 0) return err('Give one of your highest cards (never the wild heart).');
+      giveTribute(state, tg, tc);
+      if (state.phase === 'tribute' && state.tribute.gifts.some(function (g) { return !g.card; })) log(state, seatName(state, seat) + ' has chosen a tribute card.');
+      finishTribute(state);
+      return ok();
+    }
     if (state.phase === 'return') {
       if (action.type !== 'return') return err('Waiting for return tribute.');
       var gift = state.tribute.gifts.find(function (g) { return g.to === seat && !g.returned; });
@@ -598,6 +644,8 @@
   // Who needs to act now (for driving bots and prompting humans).
   function pendingSeats(state) {
     if (state.phase === 'play') return [state.turn];
+    if (state.phase === 'tribute')
+      return state.tribute.gifts.filter(function (g) { return !g.card; }).map(function (g) { return g.from; });
     if (state.phase === 'return')
       return state.tribute.gifts.filter(function (g) { return !g.returned; }).map(function (g) { return g.to; });
     return [];
@@ -680,6 +728,6 @@
     classify: classify, beats: beats, isBomb: isBomb, strength: strength, candidates: candidates,
     groupHand: groupHand, team: team, partner: partner, createGame: createGame, startHand: startHand,
     applyAction: applyAction, legalCombos: legalCombos, mustBeat: mustBeat, returnOptions: returnOptions,
-    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, setHuman: setHuman, highestTributeCard: highestTributeCard, tributePause: tributePause
+    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, setHuman: setHuman, highestTributeCard: highestTributeCard, tributeOptions: tributeOptions, tributeChoice: tributeChoice, tributePause: tributePause
   };
 });
