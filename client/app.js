@@ -582,9 +582,37 @@
     if (c && BOMB_TYPES[c.type]) return c.type === 'bomb' && c.size < 6 ? 1300 : 1800;
     return 850;
   }
+  // Computer players think in a background worker, so the page never freezes while they do:
+  // the stronger levels search for up to most of a second per move, and on a phone that used to
+  // lock up taps, animations and the hand. The worker is built from the engine and bot code
+  // already in the page. Where a worker can't start, thinking falls back to the page itself.
+  var thinker = null, thinkerFailed = false;
+  function getThinker() {
+    if (thinker || thinkerFailed) return thinker;
+    try {
+      var src = ['gd-engine', 'gd-bots'].map(function (id) { var el = document.getElementById(id); if (!el || !el.textContent) throw new Error('no ' + id); return el.textContent; });
+      src.push('self.onmessage = function (e) { var d = e.data, a = null; try { a = self.GuandanBots.decide(d.state, d.seat, d.skill); } catch (err) {} self.postMessage({ id: d.id, action: a }); };');
+      var url = URL.createObjectURL(new Blob([src.join('\n;\n')], { type: 'text/javascript' }));
+      thinker = new Worker(url);
+      thinker.onerror = function () { thinkerFailed = true; if (thinker) thinker.terminate(); thinker = null; if (thinkJob) { var j = thinkJob; thinkJob = null; j.fallback(); } };
+      thinker.onmessage = function (e) { if (thinkJob && thinkJob.id === e.data.id) { var j = thinkJob; thinkJob = null; j.done(e.data.action); } };
+    } catch (e) { thinkerFailed = true; thinker = null; }
+    return thinker;
+  }
+  var thinkJob = null, thinkSeq = 0;
+  // Ask for a move; done(action) is called once, unless the job is dropped by a newer one.
+  function think(state, seat, skill, done) {
+    var id = ++thinkSeq, inline = function () { done(B.decide(state, seat, skill)); };
+    var w = getThinker();
+    if (!w) { thinkJob = null; return inline(); }
+    thinkJob = { id: id, done: done, fallback: inline };
+    try { w.postMessage({ id: id, state: state, seat: seat, skill: skill }); } catch (e) { thinkJob = null; inline(); }
+  }
+  function dropThinking() { thinkJob = null; }
+
   function startLocal(seats, savedJson) {
     stopCtrl();
-    var state, timer = null, thinkMs = 0, talkTimes = [];
+    var state, timer = null, talkTimes = [];
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
     var hello = null;
     if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); state.banter = {}; hello = T.greet(state, state.banter); }
@@ -597,16 +625,25 @@
     function emit() {
       store('gd.local', state.phase === 'gameOver' ? null : JSON.stringify(state));
       onView(G.viewFor(state, 0));
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer.t); timer = null; dropThinking();
       var bots = G.pendingSeats(state).filter(function (s) { return state.seats[s].type === 'bot'; });
-      // The stronger levels think for up to about half a second; that time comes out of the pause.
-      if (bots.length) timer = setTimeout(function () {
-        var t0 = Date.now(), s = bots[0], a = B.decide(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill));
-        thinkMs = Date.now() - t0;
-        var r = apply(s, a);
+      if (!bots.length) return;
+      // The computer starts thinking right away (in the background) and plays once the pause
+      // is over, so the thinking time comes out of the pause instead of adding to it.
+      var s = bots[0], ready = null, waited = false, gen = timer = {};
+      function go() {
+        if (timer !== gen) return;
+        timer = null;
+        var r = apply(s, ready.a);
         if (!r.ok) apply(s, { type: 'pass' });
         emit();
-      }, Math.max(250, localDelay(state) - thinkMs));
+      }
+      think(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill), function (a) {
+        if (timer !== gen) return;
+        ready = { a: a };
+        if (waited) go();
+      });
+      gen.t = setTimeout(function () { if (timer !== gen) return; waited = true; if (ready) go(); }, Math.max(250, localDelay(state)));
     }
     ctrl = {
       mode: 'local',
@@ -628,7 +665,7 @@
         if (ids.filter(function (x) { return x === id; }).length === 1) store('gd.chars', ids.join(','));
         emit();
       },
-      stop: function () { clearTimeout(timer); },
+      stop: function () { if (timer) clearTimeout(timer.t); timer = null; dropThinking(); },
       leave: function () { showMenu(); },
       restart: function () { store('gd.local', null); startLocal(state.seats); }
     };

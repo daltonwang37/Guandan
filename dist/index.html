@@ -308,9 +308,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .fxlayer.out .boom b { font-size: 34px; -webkit-text-stroke: 0; color: #fff; text-shadow: 0 3px 0 rgba(0,0,0,0.5); }
 .fxlayer.out.good .boom b { color: var(--us); } .fxlayer.out.bad .boom b { color: var(--them); }
 .fxlayer.out .boom { animation-duration: 1.45s; background: rgba(4,28,21,0.78); padding: 14px 18px; border-radius: 18px; max-width: 88%; }
-.cnt.pulse { animation: warn 0.9s ease-in-out infinite; }
-@keyframes warn { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,107,94,0.7); } 50% { box-shadow: 0 0 0 5px rgba(255,107,94,0); } }
-@media (prefers-reduced-motion: reduce) { .cnt.pulse { animation: none; } }
+/* Pulsing glows fade a ready-made shadow layer in and out (opacity only), so the phone's graphics
+   chip runs them without repainting the table on every frame. Animating box-shadow itself made
+   the whole page redraw 60 times a second and slowed everything else down. */
+.cnt.pulse { position: relative; }
+.cnt.pulse::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 5px rgba(255,107,94,0.55); opacity: 0; will-change: opacity; animation: warn 0.9s ease-in-out infinite; }
+@keyframes warn { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cnt.pulse::after { animation: none; } }
 
 /* ---- computer characters ---- */
 .face { display: inline-flex; flex: none; border-radius: 50%; line-height: 0; }
@@ -349,10 +353,11 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .seatrow.bot .who { flex: 1 1 170px; }
 
 /* ---- whose turn: a glowing seat, a "waiting for" pill, and a "Your turn" banner online ---- */
-.plate.turn { border: 2.5px solid var(--gold); background: rgba(233,185,73,0.28); box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 18px rgba(233,185,73,0.6); animation: turn-ring 1.6s ease-in-out infinite; }
+.plate.turn { border: 2.5px solid var(--gold); background: rgba(233,185,73,0.28); box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 18px rgba(233,185,73,0.6); }
+.plate.turn::after { content: ""; position: absolute; inset: -2.5px; border-radius: inherit; pointer-events: none; box-shadow: 0 0 0 6px rgba(233,185,73,0.2), 0 0 26px rgba(233,185,73,0.85); opacity: 0; will-change: opacity; animation: turn-ring 1.6s ease-in-out infinite; }
 .plate.turn .nm { color: #fff6d8; }
 .plate .turnmark { font-size: 14px; line-height: 1; margin-right: -2px; display: inline-block; animation: turn-tip 1.6s ease-in-out infinite; }
-@keyframes turn-ring { 0%, 100% { box-shadow: 0 0 0 3px rgba(233,185,73,0.35), 0 0 12px rgba(233,185,73,0.45); } 50% { box-shadow: 0 0 0 6px rgba(233,185,73,0.18), 0 0 24px rgba(233,185,73,0.85); } }
+@keyframes turn-ring { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 @keyframes turn-tip { 0%, 40% { transform: rotate(0); } 50%, 90% { transform: rotate(180deg); } 100% { transform: rotate(360deg); } }
 .status.wait { align-self: center; justify-self: center; font-size: 14px; font-weight: 700; padding: 4px 12px; border-radius: 99px; background: rgba(0,0,0,0.32); }
 .status.wait.t0 { color: var(--us); } .status.wait.t1 { color: var(--them); }
@@ -361,7 +366,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 @keyframes turn-fade { 0% { opacity: 0; } 10%, 80% { opacity: 1; } 100% { opacity: 0; } }
 .fxlayer.turnfx .boom { animation-duration: 1.6s; }
 .fxlayer.turnfx .boom b { font-size: 46px; color: #fff3c4; -webkit-text-stroke: 2px #6b4a00; text-shadow: 0 4px 0 #6b4a00, 0 0 30px rgba(233,185,73,0.95); }
-@media (prefers-reduced-motion: reduce) { .plate.turn, .plate .turnmark, .fxlayer.turnfx .boom { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .plate.turn::after, .plate .turnmark, .fxlayer.turnfx .boom { animation: none; } }
 
 /* Tribute face up on the table: 贡 card given, 还 card returned (seen by everyone) */
 .played.trib .mini { position: relative; overflow: visible; }
@@ -428,10 +433,11 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .plate.turn { transform: scale(1.14); transform-origin: center; z-index: 3; position: relative; }
 .seat.left .plate.turn { transform-origin: left center; } .seat.right .plate.turn { transform-origin: right center; }
 .plate .turntag { position: absolute; left: 50%; top: 100%; transform: translate(-50%, 3px); font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #2a1e00; background: var(--gold); padding: 1px 7px; border-radius: 99px; white-space: nowrap; box-shadow: 0 0 10px rgba(233,185,73,0.7); }
-.handwrap.myturn { border-radius: 14px; box-shadow: 0 0 0 3px var(--gold), 0 0 22px rgba(233,185,73,0.55); animation: hand-ring 1.6s ease-in-out infinite; }
-@keyframes hand-ring { 0%, 100% { box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(233,185,73,0.4); } 50% { box-shadow: 0 0 0 3px var(--gold), 0 0 30px rgba(233,185,73,0.85); } }
+.handwrap.myturn { border-radius: 14px; box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(233,185,73,0.4); }
+.handwrap.myturn::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1; box-shadow: 0 0 30px rgba(233,185,73,0.85); opacity: 0; will-change: opacity; animation: hand-ring 1.6s ease-in-out infinite; }
+@keyframes hand-ring { 0%, 100% { opacity: 0; } 50% { opacity: 1; } }
 .status.wait { font-size: 15px; border: 1.5px solid currentColor; }
-@media (prefers-reduced-motion: reduce) { .handwrap.myturn { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .handwrap.myturn::after { animation: none; opacity: 0.5; } }
 
 /* card-count warning stays bright while the other seats fade back for the active player */
 .table.someone .plate:not(.turn) { opacity: 1; filter: none; background: rgba(0,0,0,0.18); }
@@ -484,7 +490,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 
 </style>
 <div id="app"></div>
-<script>
+<script id="gd-engine">
 /*
  * Guandan rules engine. Pure JavaScript, runs in the browser and in Node.
  * The server is authoritative in online play; the same engine runs locally
@@ -1220,7 +1226,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 });
 
 </script>
-<script>
+<script id="gd-bots">
 /*
  * Computer players for Guandan, in six skill levels (weakest first in SKILLS).
  *  easy        - keeps bombs and wild cards for when they matter, lets its partner win.
@@ -3884,9 +3890,37 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     if (c && BOMB_TYPES[c.type]) return c.type === 'bomb' && c.size < 6 ? 1300 : 1800;
     return 850;
   }
+  // Computer players think in a background worker, so the page never freezes while they do:
+  // the stronger levels search for up to most of a second per move, and on a phone that used to
+  // lock up taps, animations and the hand. The worker is built from the engine and bot code
+  // already in the page. Where a worker can't start, thinking falls back to the page itself.
+  var thinker = null, thinkerFailed = false;
+  function getThinker() {
+    if (thinker || thinkerFailed) return thinker;
+    try {
+      var src = ['gd-engine', 'gd-bots'].map(function (id) { var el = document.getElementById(id); if (!el || !el.textContent) throw new Error('no ' + id); return el.textContent; });
+      src.push('self.onmessage = function (e) { var d = e.data, a = null; try { a = self.GuandanBots.decide(d.state, d.seat, d.skill); } catch (err) {} self.postMessage({ id: d.id, action: a }); };');
+      var url = URL.createObjectURL(new Blob([src.join('\n;\n')], { type: 'text/javascript' }));
+      thinker = new Worker(url);
+      thinker.onerror = function () { thinkerFailed = true; if (thinker) thinker.terminate(); thinker = null; if (thinkJob) { var j = thinkJob; thinkJob = null; j.fallback(); } };
+      thinker.onmessage = function (e) { if (thinkJob && thinkJob.id === e.data.id) { var j = thinkJob; thinkJob = null; j.done(e.data.action); } };
+    } catch (e) { thinkerFailed = true; thinker = null; }
+    return thinker;
+  }
+  var thinkJob = null, thinkSeq = 0;
+  // Ask for a move; done(action) is called once, unless the job is dropped by a newer one.
+  function think(state, seat, skill, done) {
+    var id = ++thinkSeq, inline = function () { done(B.decide(state, seat, skill)); };
+    var w = getThinker();
+    if (!w) { thinkJob = null; return inline(); }
+    thinkJob = { id: id, done: done, fallback: inline };
+    try { w.postMessage({ id: id, state: state, seat: seat, skill: skill }); } catch (e) { thinkJob = null; inline(); }
+  }
+  function dropThinking() { thinkJob = null; }
+
   function startLocal(seats, savedJson) {
     stopCtrl();
-    var state, timer = null, thinkMs = 0, talkTimes = [];
+    var state, timer = null, talkTimes = [];
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
     var hello = null;
     if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); state.banter = {}; hello = T.greet(state, state.banter); }
@@ -3899,16 +3933,25 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     function emit() {
       store('gd.local', state.phase === 'gameOver' ? null : JSON.stringify(state));
       onView(G.viewFor(state, 0));
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer.t); timer = null; dropThinking();
       var bots = G.pendingSeats(state).filter(function (s) { return state.seats[s].type === 'bot'; });
-      // The stronger levels think for up to about half a second; that time comes out of the pause.
-      if (bots.length) timer = setTimeout(function () {
-        var t0 = Date.now(), s = bots[0], a = B.decide(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill));
-        thinkMs = Date.now() - t0;
-        var r = apply(s, a);
+      if (!bots.length) return;
+      // The computer starts thinking right away (in the background) and plays once the pause
+      // is over, so the thinking time comes out of the pause instead of adding to it.
+      var s = bots[0], ready = null, waited = false, gen = timer = {};
+      function go() {
+        if (timer !== gen) return;
+        timer = null;
+        var r = apply(s, ready.a);
         if (!r.ok) apply(s, { type: 'pass' });
         emit();
-      }, Math.max(250, localDelay(state) - thinkMs));
+      }
+      think(state, s, C.skillFor(state.seats[s].char, state.seats[s].skill), function (a) {
+        if (timer !== gen) return;
+        ready = { a: a };
+        if (waited) go();
+      });
+      gen.t = setTimeout(function () { if (timer !== gen) return; waited = true; if (ready) go(); }, Math.max(250, localDelay(state)));
     }
     ctrl = {
       mode: 'local',
@@ -3930,7 +3973,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         if (ids.filter(function (x) { return x === id; }).length === 1) store('gd.chars', ids.join(','));
         emit();
       },
-      stop: function () { clearTimeout(timer); },
+      stop: function () { if (timer) clearTimeout(timer.t); timer = null; dropThinking(); },
       leave: function () { showMenu(); },
       restart: function () { store('gd.local', null); startLocal(state.seats); }
     };
