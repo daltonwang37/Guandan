@@ -594,21 +594,32 @@
       src.push('self.onmessage = function (e) { var d = e.data, a = null; try { a = self.GuandanBots.decide(d.state, d.seat, d.skill); } catch (err) {} self.postMessage({ id: d.id, action: a }); };');
       var url = URL.createObjectURL(new Blob([src.join('\n;\n')], { type: 'text/javascript' }));
       thinker = new Worker(url);
-      thinker.onerror = function () { thinkerFailed = true; if (thinker) thinker.terminate(); thinker = null; if (thinkJob) { var j = thinkJob; thinkJob = null; j.fallback(); } };
-      thinker.onmessage = function (e) { if (thinkJob && thinkJob.id === e.data.id) { var j = thinkJob; thinkJob = null; j.done(e.data.action); } };
+      thinker.onerror = function () { thinkerFailed = true; if (thinker) thinker.terminate(); thinker = null; if (thinkJob) { var j = thinkJob; dropThinking(); j.fallback(); } };
+      thinker.onmessage = function (e) { if (thinkJob && thinkJob.id === e.data.id) { var j = thinkJob; dropThinking(); j.done(e.data.action); } };
     } catch (e) { thinkerFailed = true; thinker = null; }
     return thinker;
   }
   var thinkJob = null, thinkSeq = 0;
   // Ask for a move; done(action) is called once, unless the job is dropped by a newer one.
+  // A phone can pause or drop the worker (for example while the app sits in the background
+  // for a long time). If it has not answered in a few seconds, it is replaced and this move is
+  // worked out on the page, so a computer player is never left waiting for an answer that won't come.
+  var THINK_WATCHDOG_MS = 4000;
   function think(state, seat, skill, done) {
     var id = ++thinkSeq, inline = function () { done(B.decide(state, seat, skill)); };
     var w = getThinker();
-    if (!w) { thinkJob = null; return inline(); }
-    thinkJob = { id: id, done: done, fallback: inline };
-    try { w.postMessage({ id: id, state: state, seat: seat, skill: skill }); } catch (e) { thinkJob = null; inline(); }
+    if (!w) { dropThinking(); return inline(); }
+    dropThinking();
+    var job = thinkJob = { id: id, done: done, fallback: inline };
+    job.watch = setTimeout(function () {
+      if (thinkJob !== job) return;
+      thinkJob = null;
+      if (thinker === w) { try { w.terminate(); } catch (e) {} thinker = null; }
+      inline();
+    }, THINK_WATCHDOG_MS);
+    try { w.postMessage({ id: id, state: state, seat: seat, skill: skill }); } catch (e) { dropThinking(); inline(); }
   }
-  function dropThinking() { thinkJob = null; }
+  function dropThinking() { if (thinkJob) clearTimeout(thinkJob.watch); thinkJob = null; }
 
   function startLocal(seats, savedJson) {
     stopCtrl();
@@ -666,6 +677,8 @@
         emit();
       },
       stop: function () { if (timer) clearTimeout(timer.t); timer = null; dropThinking(); },
+      // back from the background: start the computer's move afresh in case it was lost meanwhile
+      resume: function () { if (timer) emit(); },
       leave: function () { showMenu(); },
       restart: function () { store('gd.local', null); startLocal(state.seats); }
     };
