@@ -21,15 +21,14 @@ const T = require('../shared/banter');
 const C = require('../shared/characters');
 const Chat = require('../shared/chat');
 const S = require('../shared/stats');
+// Unpack the computer players' brain while the server starts, so no player's move waits for it.
+require('../shared/brain').warm();
 
 const BOT_NAMES = ['Bao', 'Mei', 'Lin', 'Jun'];
 
 function newRoomData(code) {
   return { code, host: null, players: {}, seats: [0, 1, 2, 3].map(() => ({ type: 'open' })), game: null, deadlines: [], touched: Date.now() };
 }
-// Thinking time per computer move in online rooms. Cloudflare's free plan allows only a
-// little CPU time per event, so the search levels stop early and lean on the Hard choice.
-const SERVER_THINK_MS = 8;
 function skillLabel(k) { return (B.SKILL_LABELS && B.SKILL_LABELS[k]) || k.charAt(0).toUpperCase() + k.slice(1); }
 function cleanName(n) { return String(n || 'Player').replace(/[<>&"']/g, '').trim().slice(0, 14) || 'Player'; }
 
@@ -131,8 +130,7 @@ class Room {
     else if (due.kind === 'bot' && G.pendingSeats(g).indexOf(due.seat) >= 0) {
       // a computer character plays at its own strength; a player who dropped off is covered at Normal
       const gs = g.seats[due.seat], skill = gs.type === 'bot' ? C.skillFor(gs.char, due.skill) : (due.skill || 'normal');
-      // Bots think on the server here, so the search levels get a short time budget (see SERVER_THINK_MS).
-      const a = B.decide(g, due.seat, skill, undefined, B.SEARCH[skill] ? { budgetMs: SERVER_THINK_MS, minWorlds: 0 } : undefined);
+      const a = B.decide(g, due.seat, skill);
       if (!a || !this.apply(due.seat, a).ok) this.apply(due.seat, { type: 'pass' });
     }
     this.advance();

@@ -2,7 +2,7 @@
 // Plays games with SKILL in all four seats and counts partner-play situations.
 const G = require('../shared/engine');
 const B = require(process.env.BASE ? '../shared/_base_bots' : '../shared/bots');
-if (!process.env.TIMED) Object.keys(B.SEARCH).forEach(k => { B.SEARCH[k].minWorlds = B.SEARCH[k].worlds; });
+if (B.SEARCH && !process.env.TIMED) Object.keys(B.SEARCH).forEach(k => { B.SEARCH[k].minWorlds = B.SEARCH[k].worlds; });
 const [K, nArg, seedArg] = process.argv.slice(2);
 const N = +nArg || 10, S0 = +seedArg || 1;
 const C = {}; const ex = {};

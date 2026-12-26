@@ -4,16 +4,9 @@ const G = require('../shared/engine');
 const B = require('../shared/bots');
 // A tier written 'base:hard' plays with shared/_base_bots.js (a saved copy of the bots before a change), for before/after matches.
 let BB = null; try { BB = require('../shared/_base_bots'); } catch (e) {}
-if (BB && !process.env.TIMED) Object.keys(BB.SEARCH).forEach(k => { BB.SEARCH[k].minWorlds = BB.SEARCH[k].worlds; });
+// Older bots searched for a fixed time; give them a fixed number of deals so results do not depend on machine speed.
+if (BB && BB.SEARCH && !process.env.TIMED) Object.keys(BB.SEARCH).forEach(k => { BB.SEARCH[k].minWorlds = BB.SEARCH[k].worlds; });
 const decide = (st, seat, k, r) => /^base:/.test(k) ? BB.decide(st, seat, k.slice(5), r) : B.decide(st, seat, k, r);
-// By default the search runs a fixed number of deals (no time limit), so results do not depend on machine speed.
-if (!process.env.TIMED) Object.keys(B.SEARCH).forEach(k => { B.SEARCH[k].minWorlds = B.SEARCH[k].worlds; });
-if (process.env.WORLDS) B.SEARCH[process.env.TIER||'master'].worlds = B.SEARCH[process.env.TIER||'master'].minWorlds = +process.env.WORLDS;
-if (process.env.REAL) B.SEARCH[process.env.TIER||'master'].real = true;
-if (process.env.Z) B.SEARCH[process.env.TIER||'master'].z = +process.env.Z;
-if (process.env.PEEK) B.SEARCH[process.env.TIER||'master'].peek = true;
-if (process.env.PRIOR) B.SEARCH[process.env.TIER||'master'].prior = +process.env.PRIOR;
-if (process.env.WIDTH) B.SEARCH[process.env.TIER||'master'].width = +process.env.WIDTH;
 const [A, Bk, nArg, seedArg, handsArg] = process.argv.slice(2);
 const N = +nArg || 20, S0 = +seedArg || 1, MAXH = +handsArg || 0;
 const time = {}, cnt = {}, worst = {};

@@ -3,7 +3,9 @@
 Phone-first web game for the Chinese card game Guandan (掼蛋), four players in two partnerships.
 
 - `shared/engine.js` rules engine (pure, runs in browser and Node)
-- `shared/bots.js` computer players: easy, normal, hard, expert
+- `shared/bots.js` computer players, six levels: two follow hand-written rules, four use the trained brain
+- `shared/brain.js` + `shared/brain-weights.js` the brain, a small neural network that learned by playing millions of
+  hands against itself; how to train it further is in `tools/train/README.md`
 - `shared/characters.js` the cast of computer characters (name, personality, fixed strength, own table talk);
   `client/faces.js` draws their faces as SVG; `shared/banter.js` table talk
 - `client/` the page (menu, lobby, table); `client/audio.js` sound effects and music, synthesised with Web Audio (no audio files)

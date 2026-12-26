@@ -590,7 +590,7 @@
   function getThinker() {
     if (thinker || thinkerFailed) return thinker;
     try {
-      var src = ['gd-engine', 'gd-bots'].map(function (id) { var el = document.getElementById(id); if (!el || !el.textContent) throw new Error('no ' + id); return el.textContent; });
+      var src = ['gd-engine', 'gd-brain', 'gd-bots'].map(function (id) { var el = document.getElementById(id); if (!el || !el.textContent) throw new Error('no ' + id); return el.textContent; });
       src.push('self.onmessage = function (e) { var d = e.data, a = null; try { a = self.GuandanBots.decide(d.state, d.seat, d.skill); } catch (err) {} self.postMessage({ id: d.id, action: a }); };');
       var url = URL.createObjectURL(new Blob([src.join('\n;\n')], { type: 'text/javascript' }));
       thinker = new Worker(url);

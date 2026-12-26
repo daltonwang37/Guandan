@@ -353,6 +353,7 @@
     state.lastAct = [null, null, null, null];
     state.result = null;
     state.tribute = null;
+    state.seen = newSeen();
     log(state, 'Hand ' + state.handNo + ' dealt. Playing level ' + rankName(level) + ' (team ' + (state.levelTeam === 0 ? 'A' : 'B') + ').');
 
     if (!state.prev) {
@@ -361,6 +362,17 @@
       return;
     }
     setupTribute(state);
+  }
+
+  // What everyone at the table has seen this hand, for the computer players' memory: the cards
+  // each seat has played (by rank, wild cards last) and, for each kind of play, the lowest one
+  // of an opponent's that the seat passed on (99 = never).
+  var PASS_SLOT = { single: 0, pair: 1, triple: 2, fullhouse: 3, straight: 4, tube: 5, plate: 5 };
+  function newSeen() {
+    return {
+      played: [0, 1, 2, 3].map(function () { return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; }),
+      passed: [0, 1, 2, 3].map(function () { return [99, 99, 99, 99, 99, 99]; })
+    };
   }
 
   function highestTributeCard(hand, level) {
@@ -536,6 +548,9 @@
     if (action.type === 'pass') {
       if (!trick || !trick.last || trick.last.seat === seat) return err('You lead, so you cannot pass.');
       state.lastAct[seat] = { type: 'pass' };
+      var slot = PASS_SLOT[trick.last.combo.type];
+      if (state.seen && slot !== undefined && team(trick.last.seat) !== team(seat))
+        state.seen.passed[seat][slot] = Math.min(state.seen.passed[seat][slot], trick.last.combo.rank);
       trick.passes++;
       var others = 0;
       for (var s = 0; s < 4; s++) if (s !== trick.last.seat && active(state, s)) others++;
@@ -573,6 +588,7 @@
       state.lastAct = [null, null, null, null];
     }
     removeCards(hand2, action.cards);
+    if (state.seen) cards.forEach(function (c) { state.seen.played[seat][isWild(c, state.level) ? 18 : c.rank]++; });
     trick.last = { seat: seat, combo: combo, cards: sortCards(cards, state.level) };
     trick.passes = 0;
     state.lastAct[seat] = { type: 'play', combo: combo, cards: trick.last.cards };
