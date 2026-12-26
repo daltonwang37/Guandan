@@ -488,6 +488,28 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .stattable tr.sechead th + th { color: var(--ink-dim); text-transform: none; letter-spacing: 0; }
 .stattable tr:not(.sechead) td:first-child { color: var(--ink-dim); }
 
+/* ---- coach (solo games) ---- */
+.coachbtn { position: absolute; left: 0; bottom: 0; height: 26px; max-width: 108px; padding: 0 9px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.28); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.coachbtn.ready { border-color: var(--gold); color: var(--gold); }
+.coachbtn.g-best, .coachbtn.g-good { border-color: #5fd38a; color: #a9f2c3; }
+.coachbtn.g-slip { border-color: #e9b949; color: #ffe08a; }
+.coachbtn.g-miss { border-color: #ff8f7a; color: #ffc0b3; }
+.handbar.hascoach { padding: 0 48px 0 112px; }
+.handbar.hascoach.hasgrp { padding: 0 124px 0 112px; }
+.handbar.hascoach .mycnt { position: static; transform: none; margin-right: 8px; white-space: nowrap; }
+.coachrow { box-sizing: border-box; flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.16); background: rgba(0,0,0,0.22); color: var(--ink); font: inherit; text-align: left; }
+.coachrow.top { border: 2px solid var(--gold); }
+.coachrow b { font-size: 16px; }
+.coachrow .odds, .coachrow .when { font-size: 13px; color: var(--ink-dim); }
+.coachrow .why { font-size: 14px; line-height: 1.35; }
+.coachrow .lab { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-dim); margin-top: 4px; }
+.coachrow .cmini { display: flex; flex-wrap: wrap; gap: 3px; }
+.coachrow .grade { font-weight: 800; font-size: 14px; }
+.grade.g-best, .grade.g-good { color: #8fe8b0; }
+.grade.g-slip { color: #ffd76a; }
+.grade.g-miss { color: #ff9d8a; }
+.coachsum { display: flex; flex-direction: column; gap: 8px; }
+
 </style>
 <div id="app"></div>
 <script id="gd-engine">
@@ -1594,8 +1616,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     net = n;
   }
 
-  // Expected levels for our side for every move in the list.
-  function score(g, seat, list) {
+  // Expected levels for our side for every move in the list. Pass an array as `wins` to also
+  // get each move's chance that our side wins the hand.
+  function score(g, seat, list, wins) {
     if (!net) warm();
     var L1 = net[0], w1 = L1.w, m1 = L1.m, i, r, x, h = g.h[seat], u = unseenOf(g, seat), basePlan = planHand(h, g.L);
     var f = stateFeatures(g, seat, u); thermo(f, HA_, h.rc, h.w, g.L, 6);
@@ -1616,9 +1639,23 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       var mx = -Infinity, t = 0, q = 0;
       for (i = 0; i < 6; i++) if (out[i] > mx) mx = out[i];
       for (i = 0; i < 6; i++) { var e = Math.exp(out[i] - mx); t += e; q += e * worth[i]; }
+      if (wins) wins.push((Math.exp(out[0] - mx) + Math.exp(out[1] - mx) + Math.exp(out[2] - mx)) / t);
       return q / t;
     });
   }
+
+  // ---------- for the coach ----------
+  // Real cards as a move (combo null = a card returned after a tribute).
+  function toMove(cards, combo, level) {
+    var cs = cards.map(function (c) { return code(c, level); });
+    var wu = cs.filter(function (k) { return k === WILD; }).length;
+    if (!combo) return { type: RETURN, rank: G.value(cards[0], level), size: 1, wu: 0, n: 1, cards: cs };
+    return { type: TYPES.indexOf(combo.type), rank: combo.rank, size: cs.length, wu: wu, n: cs.length, cards: cs };
+  }
+  // Could the unseen cards beat this move? (For plain plays: without a bomb.)
+  function canBeBeaten(state, seat, a) { return a.type < PASS && beatable(a, unseenOf(fromState(state, seat), seat), state.level); }
+  // How many more plays these cards need, in hundredths (high cards and bombs count for less).
+  function plan(cards, level) { var h = newHand(); cards.forEach(function (c) { addCard(h, code(c, level)); }); return planHand(h, level); }
 
   // Pick a move for a seat. slip: how freely it settles for a slightly worse move, in levels
   // (0 = always the move it likes best). Returns null when it has no move to offer.
@@ -1647,7 +1684,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   }
 
   return { choose: choose, warm: warm, TYPES: TYPES, PASS: PASS, WILD: WILD, fromState: fromState, moves: moves, returnMoves: returnMoves, score: score, toAction: toAction,
-    newHand: newHand, addCard: addCard };
+    newHand: newHand, addCard: addCard,
+    code: code, toMove: toMove, beatable: canBeBeaten, plan: plan };
 });
 
 </script>
@@ -2157,6 +2195,134 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   }
 
   return { SKILLS: SKILLS, SKILL_LABELS: SKILL_LABELS, SKILL_INFO: SKILL_INFO, decide: decide, hints: hints, estTurns: estTurns, planCost: planCost };
+});
+
+</script>
+<script id="gd-coach">
+/*
+ * The coach: shows a person what the trained brain (shared/brain.js) thinks of the moves in
+ * their seat, and says in plain words how two moves differ. It knows only what that player
+ * could know; the other hands are never looked at.
+ *   advise(state, seat, action)  the best moves here and, if an action is given, how it compares
+ *   why(better, other, ctx)      short sentences on what the better move has over the other one
+ * The reasons are facts about the two moves (it keeps a bomb, an opponent could go out on it).
+ * The brain itself only gives numbers, so when no such fact stands out the coach says so.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine'), require('./brain'));
+  else root.GuandanCoach = factory(root.Guandan, root.GuandanBrain);
+})(typeof self !== 'undefined' ? self : this, function (G, Brain) {
+  'use strict';
+
+  // How much worse than the best move, in levels per hand.
+  var GRADES = [
+    { max: 0.05, key: 'best', label: 'Best move' },
+    { max: 0.2, key: 'good', label: 'Good move' },
+    { max: 0.5, key: 'slip', label: 'Small slip' },
+    { max: Infinity, key: 'miss', label: 'Mistake' }
+  ];
+  function grade(loss) { return GRADES.find(function (g) { return loss <= g.max; }); }
+
+  function countBombs(hand, level) {
+    var n = {}, total = 0;
+    hand.forEach(function (c) { if (!G.isWild(c, level) && !G.isJoker(c)) n[c.rank] = (n[c.rank] || 0) + 1; });
+    Object.keys(n).forEach(function (r) { if (n[r] >= 4) total++; });
+    if (hand.filter(G.isJoker).length === 4) total++;
+    return total;
+  }
+
+  // One scored move with the plain facts about it.
+  function describe(state, seat, move, action, q, win) {
+    var level = state.level, hand = state.hands[seat], ids = action.cards || (action.card != null ? [action.card] : []);
+    var cards = hand.filter(function (c) { return ids.indexOf(c.id) >= 0; }), rest = hand.filter(function (c) { return ids.indexOf(c.id) < 0; });
+    var combo = action.type === 'play' ? { type: action.combo, rank: move.rank, size: cards.length } : null;
+    var bomb = !!combo && G.isBomb(combo), partner = G.partner(seat);
+    var plain = Brain.beatable(state, seat, move);
+    return {
+      action: action, cards: G.sortCards(cards, level), q: q, win: win,
+      name: action.type === 'pass' ? 'Pass' : action.type === 'return' ? 'Return ' + G.cardName(cards[0]) : G.comboName(combo),
+      kind: action.type, combo: combo, bomb: bomb, wilds: move.wu, out: action.type === 'play' && !rest.length,
+      breaksBomb: !bomb && countBombs(rest, level) < countBombs(hand, level),
+      unbeaten: !!combo && !plain,
+      plan: Brain.plan(rest, level) / 100,
+      // opponents who hold exactly as many cards as this play and could follow it to go out
+      oppOut: combo && plain ? [1, 3].map(function (d) { return (seat + d) % 4; }).filter(function (s) { return state.hands[s].length === cards.length; }) : [],
+      feeds: !!combo && !bomb && plain && state.hands[partner].length > 0 && state.hands[partner].length <= 4 && cards.length <= state.hands[partner].length
+    };
+  }
+
+  // Returns null when there was nothing to decide.
+  function advise(state, seat, action) {
+    var g = Brain.fromState(state, seat), level = state.level, hand = state.hands[seat];
+    if (state.phase !== 'return' && (state.phase !== 'play' || state.turn !== seat)) return null;
+    var list = state.phase === 'return' ? Brain.returnMoves(g, seat) : Brain.moves(g);
+    var acts = list.map(function (m) { return Brain.toAction(m, hand, level); }), mine = -1;
+    if (action) {
+      var key = function (a) { return a.type + (a.combo || '') + (a.cards || [a.card]).map(function (id) { var c = hand.find(function (x) { return x.id === id; }); return c ? Brain.code(c, level) : ''; }).sort().join(); };
+      var want = key(action);
+      mine = acts.findIndex(function (a) { return key(a) === want; });
+      if (mine < 0) {
+        // a play the computer players would not think of: score it too
+        var cs = hand.filter(function (c) { return (action.cards || [action.card]).indexOf(c.id) >= 0; });
+        var cur = state.trick && state.trick.last && state.trick.last.combo;
+        var fits = action.type === 'play' ? G.classify(cs, level).filter(function (c) { return G.beats(c, cur); }) : [];
+        var combo = fits.find(function (c) { return c.type === action.combo; }) || fits[fits.length - 1];
+        if (action.type === 'play' && !combo) return null;
+        list.push(Brain.toMove(cs, combo, level));
+        acts.push(combo ? { type: 'play', cards: action.cards, combo: combo.type } : action); mine = list.length - 1;
+      }
+    }
+    if (list.length < 2) return null;
+    var wins = [], q = Brain.score(g, seat, list, wins);
+    var all = list.map(function (m, i) { var d = describe(state, seat, m, acts[i], q[i], wins[i]); d.i = i; return d; });
+    // going out at once is always right
+    var order = all.slice().sort(function (a, b) { return b.out - a.out || b.q - a.q; });
+    var best = order[0], yours = mine < 0 ? null : all[mine], loss = yours ? (yours.out ? 0 : Math.max(0, best.q - yours.q)) : 0;
+    var last = state.trick && state.trick.last;
+    return {
+      options: order.slice(0, 3), best: best, yours: yours, loss: loss, grade: yours ? grade(yours === best ? 0 : loss).key : null,
+      ctx: { seat: seat, handNo: state.handNo, level: level, last: last && last.seat !== seat ? { seat: last.seat, name: G.comboName(last.combo) } : null, counts: state.hands.map(function (h) { return h.length; }) }
+    };
+  }
+
+  var JUDGEMENT = 'No single reason stands out: in practice, hands simply went better this way.';
+  function cardsLeft(n) { return n === 1 ? 'one card' : n + ' cards'; }
+
+  // names: seat -> name. At most two sentences, the most telling first. "It" is always the
+  // better move; `other` is what to call the weaker one.
+  function why(a, b, ctx, names, other) {
+    other = other || 'The other play';
+    var out = [], partner = G.partner(ctx.seat), last = ctx.last, opp;
+    var low = [1, 3].map(function (d) { return (ctx.seat + d) % 4; }).filter(function (s) { return ctx.counts[s] > 0 && ctx.counts[s] <= 5; });
+    function say(t) { if (out.length < 2) out.push(t); }
+    if (a.out) return ['It gets you out of the hand right away.'];
+    if (a.kind === 'return') {
+      if (b.breaksBomb && !a.breaksBomb) say('It leaves your bomb whole.');
+      if (b.plan - a.plan >= 0.3) say('It leaves your own hand easier to finish.');
+      return out.length ? out : [JUDGEMENT];
+    }
+    if (b.oppOut.length && !a.oppOut.length) { opp = b.oppOut[0]; say(names[opp] + ' has ' + cardsLeft(ctx.counts[opp]) + ' and could go out on ' + other.charAt(0).toLowerCase() + other.slice(1) + '.'); }
+    if (last && last.seat === partner && a.kind === 'pass') say('Your partner is already winning this trick, so you can save your cards.');
+    if (last && last.seat === partner && b.kind === 'pass') say(low.length ? 'It covers your partner while ' + names[low[0]] + ' is close to going out.' : 'It takes over the lead from your partner.');
+    if (b.breaksBomb && !a.breaksBomb) say(other + ' breaks up a bomb.');
+    if (b.bomb && !a.bomb) say('It keeps your bomb for later.');
+    if (a.bomb && !b.bomb) say(low.length ? names[low[0]] + ' has only ' + cardsLeft(ctx.counts[low[0]]) + ' left, so this is the time for a bomb.' : 'A bomb takes control of the table here.');
+    if (b.wilds > a.wilds) say('It saves your wild card.');
+    if (last && last.seat !== partner && b.kind === 'pass' && !a.bomb) say('Passing lets ' + names[last.seat] + ' keep control.');
+    if (a.feeds && !b.feeds) say('Your partner has ' + cardsLeft(ctx.counts[partner]) + ' and may be able to follow it.');
+    if (a.unbeaten && !b.unbeaten && !a.bomb) say('Only a bomb can still beat it.');
+    if (a.combo && b.combo && a.combo.type === b.combo.type && !a.bomb) {
+      if (a.combo.rank < b.combo.rank) say('It gets rid of a lower play and keeps the higher one.');
+      if (a.combo.rank > b.combo.rank) say('It is harder to beat.');
+    }
+    if (b.plan - a.plan >= 0.5 && a.kind !== 'pass') say('It leaves you with fewer plays still to make.');
+    if (!last && a.cards.length > b.cards.length) say('It gets rid of more cards at once.');
+    if (a.kind === 'pass' && last && last.seat !== partner) say('Beating this costs more than the trick is worth.');
+    if (!out.length) say(JUDGEMENT);
+    return out;
+  }
+
+  return { GRADES: GRADES, advise: advise, why: why, label: function (key) { return GRADES.find(function (g) { return g.key === key; }).label; } };
 });
 
 </script>
@@ -3360,7 +3526,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
    online (a room on the game server, friends on their own phones). */
 (function () {
   'use strict';
-  var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio, T = window.GuandanBanter;
+  var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio, T = window.GuandanBanter, Coach = window.GuandanCoach;
   var C = window.GuandanCharacters, F = window.GuandanFaces, Chat = window.GuandanChat;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
@@ -3940,23 +4106,33 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return 850;
   }
   // Computer players think in a background worker, so the page never freezes while they do:
-  // the stronger levels search for up to most of a second per move, and on a phone that used to
-  // lock up taps, animations and the hand. The worker is built from the engine and bot code
-  // already in the page. Where a worker can't start, thinking falls back to the page itself.
+  // getting the trained brain ready takes a phone a moment, and it would hold up taps and
+  // animations. The worker is built from the engine, brain, bot and coach code already in the
+  // page. Where a worker can't start, thinking falls back to the page itself.
   var thinker = null, thinkerFailed = false;
   function getThinker() {
     if (thinker || thinkerFailed) return thinker;
     try {
-      var src = ['gd-engine', 'gd-brain', 'gd-bots'].map(function (id) { var el = document.getElementById(id); if (!el || !el.textContent) throw new Error('no ' + id); return el.textContent; });
-      src.push('self.onmessage = function (e) { var d = e.data, a = null; try { a = self.GuandanBots.decide(d.state, d.seat, d.skill); } catch (err) {} self.postMessage({ id: d.id, action: a }); };');
+      var src = ['gd-engine', 'gd-brain', 'gd-bots', 'gd-coach'].map(function (id) { var el = document.getElementById(id); if (!el || !el.textContent) throw new Error('no ' + id); return el.textContent; });
+      src.push('self.onmessage = function (e) { var d = e.data, a = null; try { a = d.coach ? self.GuandanCoach.advise(d.state, d.seat, d.action) : self.GuandanBots.decide(d.state, d.seat, d.skill); } catch (err) {} self.postMessage({ id: d.id, action: a }); };');
       var url = URL.createObjectURL(new Blob([src.join('\n;\n')], { type: 'text/javascript' }));
       thinker = new Worker(url);
       thinker.onerror = function () { thinkerFailed = true; if (thinker) thinker.terminate(); thinker = null; if (thinkJob) { var j = thinkJob; dropThinking(); j.fallback(); } };
-      thinker.onmessage = function (e) { if (thinkJob && thinkJob.id === e.data.id) { var j = thinkJob; dropThinking(); j.done(e.data.action); } };
+      thinker.onmessage = function (e) { if (coachJobs[e.data.id]) return coachJobs[e.data.id](e.data.action); if (thinkJob && thinkJob.id === e.data.id) { var j = thinkJob; dropThinking(); j.done(e.data.action); } };
     } catch (e) { thinkerFailed = true; thinker = null; }
     return thinker;
   }
-  var thinkJob = null, thinkSeq = 0;
+  var thinkJob = null, thinkSeq = 0, coachJobs = {};
+  // Ask the coach about a position (and a move made in it). done(advice) is called once; advice
+  // is null when there was nothing to decide. Works it out on the page if the worker is silent.
+  function askCoach(state, seat, action, done) {
+    var id = ++thinkSeq, w = getThinker(), timer;
+    function finish(a) { if (!coachJobs[id]) return; clearTimeout(timer); delete coachJobs[id]; done(a); }
+    function inline() { var a = null; try { a = Coach.advise(state, seat, action); } catch (e) {} finish(a); }
+    coachJobs[id] = finish;
+    timer = setTimeout(inline, w ? 2500 : 0);
+    if (w) try { w.postMessage({ id: id, coach: true, state: state, seat: seat, action: action }); } catch (e) {}
+  }
   // Ask for a move; done(action) is called once, unless the job is dropped by a newer one.
   // A phone can pause or drop the worker (for example while the app sits in the background
   // for a long time). If it has not answered in a few seconds, it is replaced and this move is
@@ -3984,7 +4160,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
     var hello = null;
     if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); state.banter = {}; hello = T.greet(state, state.banter); }
-    dismissedResult = 0;
+    dismissedResult = 0; coachLast = null; coachLog = [];
     function apply(s, a) {
       var before = T.snapshot(state), r = G.applyAction(state, s, a || { type: 'pass' });
       if (r.ok) showSay(T.react(before, state, s, a, state.banter || (state.banter = {})));
@@ -4024,7 +4200,16 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         var reply = T.answer(state, 0, text, state.banter || (state.banter = {}));
         if (reply) sayLater(reply, 1500);
       },
-      act: function (a) { var r = apply(0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
+      act: function (a) {
+        var before = coachOn() && /^(play|pass|return)$/.test(a.type) ? JSON.parse(JSON.stringify(state)) : null;
+        var r = apply(0, a);
+        if (!r.ok) { toast(r.error); return false; }
+        coachLast = null;
+        if (before) askCoach(before, 0, a, noteMove);
+        emit();
+        return true;
+      },
+      coach: function (done) { askCoach(state, 0, null, done); },
       canSetSkill: function () { return true; },
       setChar: function (seat, id) {
         if (!G.setBot(state, seat, C.seat(id))) return;
@@ -4624,7 +4809,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
           h('div', { class: 'status' + (you ? ' you' : '') + (waitTeam >= 0 ? ' wait t' + waitTeam : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
         ])
       ]),
-      h('div', { class: 'handbar' + (gact ? ' hasgrp' : '') }, [
+      h('div', { class: 'handbar' + (gact ? ' hasgrp' : '') + (coachOn() ? ' hascoach' : '') }, [
+        coachOn() ? coachBtn() : null,
         v.phase === 'play' && v.counts[me] > 0 && v.counts[me] <= 7 && v.finished.indexOf(me) < 0 ? h('span', { class: 'mycnt' }, ['You ', cntEl(v.counts[me], false)]) : null,
         h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo' }, usesWild ? [info + ' · ', h('span', { class: 'wnote', text: 'uses wild ' + lv + '♥' })] : [info]),
         gact ? h('button', { class: 'grpbtn', id: 'btn-group', text: gact === 'group' ? 'Group' : 'Ungroup', 'aria-label': gact === 'group' ? 'Group the selected cards' : 'Ungroup these cards', onclick: function () { doGroup(sel); } }) : null,
@@ -4825,6 +5011,76 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     ctrl.act({ type: 'play', cards: ids, combo: legal[0].type });
   }
 
+  // ---------- coach ----------
+  // Solo games only: against other people it would not be fair play. On your turn the button shows
+  // what the trained brain would do in your seat; after your move it says how that move compares.
+  var coachLast = null, coachLog = [];
+  function coachOn() { return !!ctrl && ctrl.mode === 'local' && store('gd.coach') !== '0'; }
+  function seatNames() { return view.seats.map(function (s, i) { return i === view.seat ? 'You' : s.name; }); }
+  function myDecision(v) { return (v.phase === 'play' && v.turn === v.seat) || (v.phase === 'return' && !!pendingReturn()); }
+  function noteMove(a) {
+    if (!a || !a.yours || !view || a.ctx.handNo !== view.handNo) return;
+    if (coachLog.length && coachLog[0].ctx.handNo !== a.ctx.handNo) coachLog = [];
+    coachLog.push(a); coachLast = a;
+    var b = document.getElementById('btn-coach'), sum = document.getElementById('coach-sum');
+    if (b) b.replaceWith(coachBtn());
+    if (sum) sum.textContent = coachSummary();
+  }
+  function coachBtn() {
+    var mine = myDecision(view), k = !mine && coachLast ? coachLast.grade : '', text = k ? Coach.label(k) : 'Coach';
+    return h('button', { class: 'coachbtn' + (k ? ' g-' + k : mine ? ' ready' : ''), id: 'btn-coach', 'aria-label': k ? 'Coach says: ' + text + '. Tap for details' : 'Ask the coach', text: (k === 'best' || k === 'good' ? '✓ ' : '🎓 ') + text, onclick: openCoach });
+  }
+  function openCoach() {
+    if (!myDecision(view)) return coachLast ? showVerdicts([coachLast], 'Your last move') : toast('Ask the coach on your turn, or tap here after a move to see how it did.');
+    var hand = view.handNo, n = view.hand.length;
+    ctrl.coach(function (a) {
+      if (!view || view.handNo !== hand || view.hand.length !== n || !myDecision(view)) return;
+      if (!a) return toast(view.phase === 'return' ? 'Only one card can be returned.' : 'Nothing to decide here: you can only pass.');
+      showAdvice(a);
+    });
+  }
+  function pct(x) { return Math.max(1, Math.min(99, Math.round(x * 100))) + '%'; }
+  function levelsText(q) { var r = Math.round(q * 10) / 10; return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(1) + ' levels'; }
+  function coachMove(m, level) {
+    return [h('b', { text: m.name }), m.cards.length ? h('span', { class: 'cmini' }, m.cards.map(function (c) { var e = cardEl(c, 'mini'); e.classList.toggle('wild', G.isWild(c, level)); return e; })) : null,
+      h('span', { class: 'odds', text: 'Win chance ' + pct(m.win) + ' · about ' + levelsText(m.q) })];
+  }
+  function showAdvice(a) {
+    var next = a.options[1];
+    overlay([h('h2', { text: '🎓 What the coach would do' })].concat(a.options.map(function (m, i) {
+      var why = i === 0 ? h('span', { class: 'why', text: (next.q > m.q - 0.05 && !m.out ? 'Very close to the next choice. ' : '') + Coach.why(m, next, a.ctx, seatNames(), 'The next choice').join(' ') }) : null;
+      return h('button', { class: 'coachrow' + (i === 0 ? ' top' : ''), id: 'coach-pick-' + i, onclick: function () {
+        closeOverlay(); selected = {}; m.cards.forEach(function (c) { selected[c.id] = 1; }); renderGame();
+        if (m.kind === 'pass') toast('Tap Pass to go with this.');
+      } }, coachMove(m, a.ctx.level).concat([why]));
+    })).concat([
+      h('p', { class: 'note', text: 'Tap a choice to pick up those cards. The coach sees only what you can see.' }),
+      coachLast ? h('button', { class: 'btn small', text: 'How was my last move?', onclick: function () { showVerdicts([coachLast], 'Your last move'); } }) : null,
+      h('button', { class: 'btn', text: 'Close', onclick: closeOverlay })
+    ]), 'coach');
+  }
+  function showVerdicts(list, title, back) {
+    var names = seatNames();
+    overlay([h('h2', { text: '🎓 ' + title })].concat(list.map(function (a) {
+      var fine = a.grade === 'best';
+      return h('div', { class: 'coachrow verdict' }, [
+        h('span', { class: 'grade g-' + a.grade, text: Coach.label(a.grade) }),
+        h('span', { class: 'when', text: a.yours.kind === 'return' ? 'Returning a tribute card' : a.ctx.last ? 'On ' + (names[a.ctx.last.seat]) + '\'s ' + a.ctx.last.name : 'You had the lead' })
+      ].concat([h('span', { class: 'lab', text: 'You' })], coachMove(a.yours, a.ctx.level), fine ? [h('span', { class: 'why', text: 'The coach would do the same, or something just as good.' })]
+        : [h('span', { class: 'lab', text: 'Coach' })].concat(coachMove(a.best, a.ctx.level), [h('span', { class: 'why', text: Coach.why(a.best, a.yours, a.ctx, names, 'Your play').join(' ') })])));
+    })).concat([h('button', { class: 'btn primary', text: back ? 'Back' : 'Close', onclick: back || closeOverlay })]), 'coach');
+  }
+  function handMoves() { return coachLog.filter(function (a) { return a.ctx.handNo === view.handNo; }); }
+  function coachSummary() {
+    var all = handMoves(), ok = all.filter(function (a) { return a.grade === 'best' || a.grade === 'good'; }).length;
+    return '🎓 Coach: ' + ok + ' of your ' + all.length + (all.length === 1 ? ' decision was' : ' decisions were') + ' good or best.';
+  }
+  function reviewHand() {
+    var worst = handMoves().filter(function (a) { return a.grade === 'slip' || a.grade === 'miss'; }).sort(function (x, y) { return y.loss - x.loss; }).slice(0, 4);
+    if (!worst.length) return toast('Nothing to fix: every decision this hand was good or best.');
+    showVerdicts(worst, worst.length === 1 ? 'The move that cost most' : 'The moves that cost most', showResult);
+  }
+
   // ---------- overlays ----------
   function overlay(kids, kind) {
     closeOverlay();
@@ -4900,6 +5156,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       detail ? h('p', { text: detail }) : null,
       recap(v, r),
       chatterQuote(),
+      coachOn() && handMoves().length ? h('div', { class: 'coachsum' }, [h('p', { id: 'coach-sum', text: coachSummary() }), h('button', { class: 'btn small', id: 'btn-review', text: 'Review my moves', onclick: reviewHand })]) : null,
       r.note ? h('p', { text: r.note }) : null,
       r.gameOver
         ? h('div', { class: 'row' }, [h('button', { class: 'btn', text: 'Menu', onclick: function () { ctrl.leave(); } }), canNext ? h('button', { class: 'btn primary', id: 'btn-again', text: 'Play again', onclick: function () { ctrl.restart(); } }) : null])
@@ -4965,6 +5222,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         store(autoPassKey(v), people ? (on ? '1' : null) : (on ? null : '0')); checkAutoPass(view); renderGame(); showGameMenu();
       } }),
       h('p', { class: 'note', text: 'You always pass automatically when you have too few cards to beat the play.' + (withPeople(v) ? ' With other people at the table this switch starts off.' : '') }),
+      ctrl.mode === 'local' ? h('button', { class: 'btn', id: 'btn-coach-toggle', text: '🎓 Coach: ' + (coachOn() ? 'on' : 'off'), onclick: function () {
+        store('gd.coach', coachOn() ? '0' : null); coachLast = null; renderGame(); showGameMenu();
+      } }) : null,
       h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
         store('gd.quiet', chatterOn() ? '1' : null);
         if (!chatterOn()) Object.keys(bubbles).forEach(function (s) { if (!bubbles[s].person) delete bubbles[s]; });

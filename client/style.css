@@ -471,3 +471,25 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .stattable tr.sechead th { padding-top: 12px; color: var(--gold); font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid rgba(255,255,255,0.12); }
 .stattable tr.sechead th + th { color: var(--ink-dim); text-transform: none; letter-spacing: 0; }
 .stattable tr:not(.sechead) td:first-child { color: var(--ink-dim); }
+
+/* ---- coach (solo games) ---- */
+.coachbtn { position: absolute; left: 0; bottom: 0; height: 26px; max-width: 108px; padding: 0 9px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.28); color: var(--ink); font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.coachbtn.ready { border-color: var(--gold); color: var(--gold); }
+.coachbtn.g-best, .coachbtn.g-good { border-color: #5fd38a; color: #a9f2c3; }
+.coachbtn.g-slip { border-color: #e9b949; color: #ffe08a; }
+.coachbtn.g-miss { border-color: #ff8f7a; color: #ffc0b3; }
+.handbar.hascoach { padding: 0 48px 0 112px; }
+.handbar.hascoach.hasgrp { padding: 0 124px 0 112px; }
+.handbar.hascoach .mycnt { position: static; transform: none; margin-right: 8px; white-space: nowrap; }
+.coachrow { box-sizing: border-box; flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.16); background: rgba(0,0,0,0.22); color: var(--ink); font: inherit; text-align: left; }
+.coachrow.top { border: 2px solid var(--gold); }
+.coachrow b { font-size: 16px; }
+.coachrow .odds, .coachrow .when { font-size: 13px; color: var(--ink-dim); }
+.coachrow .why { font-size: 14px; line-height: 1.35; }
+.coachrow .lab { font-size: 11px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-dim); margin-top: 4px; }
+.coachrow .cmini { display: flex; flex-wrap: wrap; gap: 3px; }
+.coachrow .grade { font-weight: 800; font-size: 14px; }
+.grade.g-best, .grade.g-good { color: #8fe8b0; }
+.grade.g-slip { color: #ffd76a; }
+.grade.g-miss { color: #ff9d8a; }
+.coachsum { display: flex; flex-direction: column; gap: 8px; }

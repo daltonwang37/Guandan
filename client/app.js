@@ -3,7 +3,7 @@
    online (a room on the game server, friends on their own phones). */
 (function () {
   'use strict';
-  var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio, T = window.GuandanBanter;
+  var G = window.Guandan, B = window.GuandanBots, A = window.GuandanAudio, T = window.GuandanBanter, Coach = window.GuandanCoach;
   var C = window.GuandanCharacters, F = window.GuandanFaces, Chat = window.GuandanChat;
   var app = document.getElementById('app');
   var ctrl = null, view = null, room = null;
@@ -583,23 +583,33 @@
     return 850;
   }
   // Computer players think in a background worker, so the page never freezes while they do:
-  // the stronger levels search for up to most of a second per move, and on a phone that used to
-  // lock up taps, animations and the hand. The worker is built from the engine and bot code
-  // already in the page. Where a worker can't start, thinking falls back to the page itself.
+  // getting the trained brain ready takes a phone a moment, and it would hold up taps and
+  // animations. The worker is built from the engine, brain, bot and coach code already in the
+  // page. Where a worker can't start, thinking falls back to the page itself.
   var thinker = null, thinkerFailed = false;
   function getThinker() {
     if (thinker || thinkerFailed) return thinker;
     try {
-      var src = ['gd-engine', 'gd-brain', 'gd-bots'].map(function (id) { var el = document.getElementById(id); if (!el || !el.textContent) throw new Error('no ' + id); return el.textContent; });
-      src.push('self.onmessage = function (e) { var d = e.data, a = null; try { a = self.GuandanBots.decide(d.state, d.seat, d.skill); } catch (err) {} self.postMessage({ id: d.id, action: a }); };');
+      var src = ['gd-engine', 'gd-brain', 'gd-bots', 'gd-coach'].map(function (id) { var el = document.getElementById(id); if (!el || !el.textContent) throw new Error('no ' + id); return el.textContent; });
+      src.push('self.onmessage = function (e) { var d = e.data, a = null; try { a = d.coach ? self.GuandanCoach.advise(d.state, d.seat, d.action) : self.GuandanBots.decide(d.state, d.seat, d.skill); } catch (err) {} self.postMessage({ id: d.id, action: a }); };');
       var url = URL.createObjectURL(new Blob([src.join('\n;\n')], { type: 'text/javascript' }));
       thinker = new Worker(url);
       thinker.onerror = function () { thinkerFailed = true; if (thinker) thinker.terminate(); thinker = null; if (thinkJob) { var j = thinkJob; dropThinking(); j.fallback(); } };
-      thinker.onmessage = function (e) { if (thinkJob && thinkJob.id === e.data.id) { var j = thinkJob; dropThinking(); j.done(e.data.action); } };
+      thinker.onmessage = function (e) { if (coachJobs[e.data.id]) return coachJobs[e.data.id](e.data.action); if (thinkJob && thinkJob.id === e.data.id) { var j = thinkJob; dropThinking(); j.done(e.data.action); } };
     } catch (e) { thinkerFailed = true; thinker = null; }
     return thinker;
   }
-  var thinkJob = null, thinkSeq = 0;
+  var thinkJob = null, thinkSeq = 0, coachJobs = {};
+  // Ask the coach about a position (and a move made in it). done(advice) is called once; advice
+  // is null when there was nothing to decide. Works it out on the page if the worker is silent.
+  function askCoach(state, seat, action, done) {
+    var id = ++thinkSeq, w = getThinker(), timer;
+    function finish(a) { if (!coachJobs[id]) return; clearTimeout(timer); delete coachJobs[id]; done(a); }
+    function inline() { var a = null; try { a = Coach.advise(state, seat, action); } catch (e) {} finish(a); }
+    coachJobs[id] = finish;
+    timer = setTimeout(inline, w ? 2500 : 0);
+    if (w) try { w.postMessage({ id: id, coach: true, state: state, seat: seat, action: action }); } catch (e) {}
+  }
   // Ask for a move; done(action) is called once, unless the job is dropped by a newer one.
   // A phone can pause or drop the worker (for example while the app sits in the background
   // for a long time). If it has not answered in a few seconds, it is replaced and this move is
@@ -627,7 +637,7 @@
     if (savedJson) { try { state = JSON.parse(savedJson); } catch (e) { state = null; } }
     var hello = null;
     if (!state) { state = G.createGame({ seats: seats }); G.startHand(state); state.banter = {}; hello = T.greet(state, state.banter); }
-    dismissedResult = 0;
+    dismissedResult = 0; coachLast = null; coachLog = [];
     function apply(s, a) {
       var before = T.snapshot(state), r = G.applyAction(state, s, a || { type: 'pass' });
       if (r.ok) showSay(T.react(before, state, s, a, state.banter || (state.banter = {})));
@@ -667,7 +677,16 @@
         var reply = T.answer(state, 0, text, state.banter || (state.banter = {}));
         if (reply) sayLater(reply, 1500);
       },
-      act: function (a) { var r = apply(0, a); if (!r.ok) toast(r.error); else emit(); return r.ok; },
+      act: function (a) {
+        var before = coachOn() && /^(play|pass|return)$/.test(a.type) ? JSON.parse(JSON.stringify(state)) : null;
+        var r = apply(0, a);
+        if (!r.ok) { toast(r.error); return false; }
+        coachLast = null;
+        if (before) askCoach(before, 0, a, noteMove);
+        emit();
+        return true;
+      },
+      coach: function (done) { askCoach(state, 0, null, done); },
       canSetSkill: function () { return true; },
       setChar: function (seat, id) {
         if (!G.setBot(state, seat, C.seat(id))) return;
@@ -1267,7 +1286,8 @@
           h('div', { class: 'status' + (you ? ' you' : '') + (waitTeam >= 0 ? ' wait t' + waitTeam : ''), id: 'status', text: status, 'aria-live': 'polite', style: you && fx.turnAt ? 'animation-delay:' + animDelay(fx.turnAt) : null })
         ])
       ]),
-      h('div', { class: 'handbar' + (gact ? ' hasgrp' : '') }, [
+      h('div', { class: 'handbar' + (gact ? ' hasgrp' : '') + (coachOn() ? ' hascoach' : '') }, [
+        coachOn() ? coachBtn() : null,
         v.phase === 'play' && v.counts[me] > 0 && v.counts[me] <= 7 && v.finished.indexOf(me) < 0 ? h('span', { class: 'mycnt' }, ['You ', cntEl(v.counts[me], false)]) : null,
         h('div', { class: 'selinfo' + (bad ? ' bad' : '') + (!sel.length && v.tribute && v.tribute.anti && v.fresh ? ' anti' : ''), id: 'selinfo' }, usesWild ? [info + ' · ', h('span', { class: 'wnote', text: 'uses wild ' + lv + '♥' })] : [info]),
         gact ? h('button', { class: 'grpbtn', id: 'btn-group', text: gact === 'group' ? 'Group' : 'Ungroup', 'aria-label': gact === 'group' ? 'Group the selected cards' : 'Ungroup these cards', onclick: function () { doGroup(sel); } }) : null,
@@ -1468,6 +1488,76 @@
     ctrl.act({ type: 'play', cards: ids, combo: legal[0].type });
   }
 
+  // ---------- coach ----------
+  // Solo games only: against other people it would not be fair play. On your turn the button shows
+  // what the trained brain would do in your seat; after your move it says how that move compares.
+  var coachLast = null, coachLog = [];
+  function coachOn() { return !!ctrl && ctrl.mode === 'local' && store('gd.coach') !== '0'; }
+  function seatNames() { return view.seats.map(function (s, i) { return i === view.seat ? 'You' : s.name; }); }
+  function myDecision(v) { return (v.phase === 'play' && v.turn === v.seat) || (v.phase === 'return' && !!pendingReturn()); }
+  function noteMove(a) {
+    if (!a || !a.yours || !view || a.ctx.handNo !== view.handNo) return;
+    if (coachLog.length && coachLog[0].ctx.handNo !== a.ctx.handNo) coachLog = [];
+    coachLog.push(a); coachLast = a;
+    var b = document.getElementById('btn-coach'), sum = document.getElementById('coach-sum');
+    if (b) b.replaceWith(coachBtn());
+    if (sum) sum.textContent = coachSummary();
+  }
+  function coachBtn() {
+    var mine = myDecision(view), k = !mine && coachLast ? coachLast.grade : '', text = k ? Coach.label(k) : 'Coach';
+    return h('button', { class: 'coachbtn' + (k ? ' g-' + k : mine ? ' ready' : ''), id: 'btn-coach', 'aria-label': k ? 'Coach says: ' + text + '. Tap for details' : 'Ask the coach', text: (k === 'best' || k === 'good' ? '✓ ' : '🎓 ') + text, onclick: openCoach });
+  }
+  function openCoach() {
+    if (!myDecision(view)) return coachLast ? showVerdicts([coachLast], 'Your last move') : toast('Ask the coach on your turn, or tap here after a move to see how it did.');
+    var hand = view.handNo, n = view.hand.length;
+    ctrl.coach(function (a) {
+      if (!view || view.handNo !== hand || view.hand.length !== n || !myDecision(view)) return;
+      if (!a) return toast(view.phase === 'return' ? 'Only one card can be returned.' : 'Nothing to decide here: you can only pass.');
+      showAdvice(a);
+    });
+  }
+  function pct(x) { return Math.max(1, Math.min(99, Math.round(x * 100))) + '%'; }
+  function levelsText(q) { var r = Math.round(q * 10) / 10; return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r).toFixed(1) + ' levels'; }
+  function coachMove(m, level) {
+    return [h('b', { text: m.name }), m.cards.length ? h('span', { class: 'cmini' }, m.cards.map(function (c) { var e = cardEl(c, 'mini'); e.classList.toggle('wild', G.isWild(c, level)); return e; })) : null,
+      h('span', { class: 'odds', text: 'Win chance ' + pct(m.win) + ' · about ' + levelsText(m.q) })];
+  }
+  function showAdvice(a) {
+    var next = a.options[1];
+    overlay([h('h2', { text: '🎓 What the coach would do' })].concat(a.options.map(function (m, i) {
+      var why = i === 0 ? h('span', { class: 'why', text: (next.q > m.q - 0.05 && !m.out ? 'Very close to the next choice. ' : '') + Coach.why(m, next, a.ctx, seatNames(), 'The next choice').join(' ') }) : null;
+      return h('button', { class: 'coachrow' + (i === 0 ? ' top' : ''), id: 'coach-pick-' + i, onclick: function () {
+        closeOverlay(); selected = {}; m.cards.forEach(function (c) { selected[c.id] = 1; }); renderGame();
+        if (m.kind === 'pass') toast('Tap Pass to go with this.');
+      } }, coachMove(m, a.ctx.level).concat([why]));
+    })).concat([
+      h('p', { class: 'note', text: 'Tap a choice to pick up those cards. The coach sees only what you can see.' }),
+      coachLast ? h('button', { class: 'btn small', text: 'How was my last move?', onclick: function () { showVerdicts([coachLast], 'Your last move'); } }) : null,
+      h('button', { class: 'btn', text: 'Close', onclick: closeOverlay })
+    ]), 'coach');
+  }
+  function showVerdicts(list, title, back) {
+    var names = seatNames();
+    overlay([h('h2', { text: '🎓 ' + title })].concat(list.map(function (a) {
+      var fine = a.grade === 'best';
+      return h('div', { class: 'coachrow verdict' }, [
+        h('span', { class: 'grade g-' + a.grade, text: Coach.label(a.grade) }),
+        h('span', { class: 'when', text: a.yours.kind === 'return' ? 'Returning a tribute card' : a.ctx.last ? 'On ' + (names[a.ctx.last.seat]) + '\'s ' + a.ctx.last.name : 'You had the lead' })
+      ].concat([h('span', { class: 'lab', text: 'You' })], coachMove(a.yours, a.ctx.level), fine ? [h('span', { class: 'why', text: 'The coach would do the same, or something just as good.' })]
+        : [h('span', { class: 'lab', text: 'Coach' })].concat(coachMove(a.best, a.ctx.level), [h('span', { class: 'why', text: Coach.why(a.best, a.yours, a.ctx, names, 'Your play').join(' ') })])));
+    })).concat([h('button', { class: 'btn primary', text: back ? 'Back' : 'Close', onclick: back || closeOverlay })]), 'coach');
+  }
+  function handMoves() { return coachLog.filter(function (a) { return a.ctx.handNo === view.handNo; }); }
+  function coachSummary() {
+    var all = handMoves(), ok = all.filter(function (a) { return a.grade === 'best' || a.grade === 'good'; }).length;
+    return '🎓 Coach: ' + ok + ' of your ' + all.length + (all.length === 1 ? ' decision was' : ' decisions were') + ' good or best.';
+  }
+  function reviewHand() {
+    var worst = handMoves().filter(function (a) { return a.grade === 'slip' || a.grade === 'miss'; }).sort(function (x, y) { return y.loss - x.loss; }).slice(0, 4);
+    if (!worst.length) return toast('Nothing to fix: every decision this hand was good or best.');
+    showVerdicts(worst, worst.length === 1 ? 'The move that cost most' : 'The moves that cost most', showResult);
+  }
+
   // ---------- overlays ----------
   function overlay(kids, kind) {
     closeOverlay();
@@ -1543,6 +1633,7 @@
       detail ? h('p', { text: detail }) : null,
       recap(v, r),
       chatterQuote(),
+      coachOn() && handMoves().length ? h('div', { class: 'coachsum' }, [h('p', { id: 'coach-sum', text: coachSummary() }), h('button', { class: 'btn small', id: 'btn-review', text: 'Review my moves', onclick: reviewHand })]) : null,
       r.note ? h('p', { text: r.note }) : null,
       r.gameOver
         ? h('div', { class: 'row' }, [h('button', { class: 'btn', text: 'Menu', onclick: function () { ctrl.leave(); } }), canNext ? h('button', { class: 'btn primary', id: 'btn-again', text: 'Play again', onclick: function () { ctrl.restart(); } }) : null])
@@ -1608,6 +1699,9 @@
         store(autoPassKey(v), people ? (on ? '1' : null) : (on ? null : '0')); checkAutoPass(view); renderGame(); showGameMenu();
       } }),
       h('p', { class: 'note', text: 'You always pass automatically when you have too few cards to beat the play.' + (withPeople(v) ? ' With other people at the table this switch starts off.' : '') }),
+      ctrl.mode === 'local' ? h('button', { class: 'btn', id: 'btn-coach-toggle', text: '🎓 Coach: ' + (coachOn() ? 'on' : 'off'), onclick: function () {
+        store('gd.coach', coachOn() ? '0' : null); coachLast = null; renderGame(); showGameMenu();
+      } }) : null,
       h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
         store('gd.quiet', chatterOn() ? '1' : null);
         if (!chatterOn()) Object.keys(bubbles).forEach(function (s) { if (!bubbles[s].person) delete bubbles[s]; });

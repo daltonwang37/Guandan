@@ -346,8 +346,9 @@
     net = n;
   }
 
-  // Expected levels for our side for every move in the list.
-  function score(g, seat, list) {
+  // Expected levels for our side for every move in the list. Pass an array as `wins` to also
+  // get each move's chance that our side wins the hand.
+  function score(g, seat, list, wins) {
     if (!net) warm();
     var L1 = net[0], w1 = L1.w, m1 = L1.m, i, r, x, h = g.h[seat], u = unseenOf(g, seat), basePlan = planHand(h, g.L);
     var f = stateFeatures(g, seat, u); thermo(f, HA_, h.rc, h.w, g.L, 6);
@@ -368,9 +369,23 @@
       var mx = -Infinity, t = 0, q = 0;
       for (i = 0; i < 6; i++) if (out[i] > mx) mx = out[i];
       for (i = 0; i < 6; i++) { var e = Math.exp(out[i] - mx); t += e; q += e * worth[i]; }
+      if (wins) wins.push((Math.exp(out[0] - mx) + Math.exp(out[1] - mx) + Math.exp(out[2] - mx)) / t);
       return q / t;
     });
   }
+
+  // ---------- for the coach ----------
+  // Real cards as a move (combo null = a card returned after a tribute).
+  function toMove(cards, combo, level) {
+    var cs = cards.map(function (c) { return code(c, level); });
+    var wu = cs.filter(function (k) { return k === WILD; }).length;
+    if (!combo) return { type: RETURN, rank: G.value(cards[0], level), size: 1, wu: 0, n: 1, cards: cs };
+    return { type: TYPES.indexOf(combo.type), rank: combo.rank, size: cs.length, wu: wu, n: cs.length, cards: cs };
+  }
+  // Could the unseen cards beat this move? (For plain plays: without a bomb.)
+  function canBeBeaten(state, seat, a) { return a.type < PASS && beatable(a, unseenOf(fromState(state, seat), seat), state.level); }
+  // How many more plays these cards need, in hundredths (high cards and bombs count for less).
+  function plan(cards, level) { var h = newHand(); cards.forEach(function (c) { addCard(h, code(c, level)); }); return planHand(h, level); }
 
   // Pick a move for a seat. slip: how freely it settles for a slightly worse move, in levels
   // (0 = always the move it likes best). Returns null when it has no move to offer.
@@ -399,5 +414,6 @@
   }
 
   return { choose: choose, warm: warm, TYPES: TYPES, PASS: PASS, WILD: WILD, fromState: fromState, moves: moves, returnMoves: returnMoves, score: score, toAction: toAction,
-    newHand: newHand, addCard: addCard };
+    newHand: newHand, addCard: addCard,
+    code: code, toMove: toMove, beatable: canBeBeaten, plan: plan };
 });
