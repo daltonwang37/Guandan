@@ -350,7 +350,7 @@ static void evaluate(const Net &N, const Game &g, int seat, Eval &e) {
 static void returnMoves(const Game &g, int s, vector<Act> &out) {
   out.clear(); const Hand &h = g.h[s]; u8 imp[4][18]; sfImportance(h, imp);
   auto add = [&](int r) { Act a; memset(&a, 0, sizeof a); a.type = RETURN; a.rank = r == g.L ? 15 : r; a.size = a.n = 1; takeNat(h, imp, r, 1, a.cards); out.push_back(a); };
-  for (int r = 2; r <= 10; r++) if (h.rc[r]) add(r);
+  for (int r = 2; r <= 10; r++) if (r != g.L && h.rc[r]) add(r); // the level card is high, never a return
   if (out.empty()) { for (int r = 11; r <= 14; r++) if (r != g.L && h.rc[r]) { add(r); return; } add(h.rc[g.L] ? g.L : h.rc[16] ? 16 : 17); }
 }
 struct Player { const Net *net[2]; double eps, temp; vector<Sample> *rec; vector<int> *owner; Rng *rng; Eval e; };

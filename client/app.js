@@ -480,7 +480,7 @@
         'Bombs beat everything: four or more of a kind, a straight flush, or all four jokers.',
         'The level card ranks just below the jokers. The heart level card (gold) is wild.',
         'The winning team goes up 1 to 3 levels. Pass level A to win the match.',
-        'The loser of a hand gives their best card (not the wild) to the winner, who returns a card of 10 or lower. If one team finishes 3rd and 4th, both pay, and the bigger card goes to first place.',
+        'The loser of a hand gives their best card (not the wild) to the winner, who returns a card of 10 or lower (never a level card, which ranks above an ace). If one team finishes 3rd and 4th, both pay, and the bigger card goes to first place.',
         'Anti-tribute (抗贡): if the player(s) who owe tribute hold both big jokers, no tribute is paid and first place leads.'
       ].map(function (t) { return h('li', { text: t }); })),
       h('button', { class: 'btn primary', text: 'Close', onclick: closeOverlay })
@@ -1232,7 +1232,7 @@
     var lv = G.rankName(v.level);
 
     var status, you = false, waitTeam = -1;
-    if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
+    if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower' + (v.level <= v.rules.returnTributeMaxRank ? ' (not a ' + lv + ')' : '')) + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
     else if (trib) { var tb = G.highestTributeCard(v.hand, v.level); status = 'Your tribute to ' + v.seats[trib.to].name + ': choose which ' + (G.isJoker(tb) ? 'joker' : G.rankName(tb.rank)) + ' to give.'; you = true; }
     else if (v.phase === 'tribute') status = 'Waiting for ' + v.tribute.gifts.filter(function (g) { return !g.card; }).map(function (g) { return v.seats[g.from].name; }).join(' and ') + ' to choose a tribute card…';
     else if (v.phase === 'return') status = 'Waiting for the return tribute…';

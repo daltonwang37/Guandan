@@ -14,12 +14,12 @@ Switches live in `DEFAULT_RULES` in `shared/engine.js`.
 - Tribute (上供): last place gives their highest card (never the wild heart level card) to first place; the payer leads.
 - Double tribute (双下): both losers pay; the bigger card goes to first place, the smaller to second, and the bigger card's payer leads.
 - Anti-tribute (抗贡): if the player(s) who owe tribute hold both big jokers (in a double tribute, one each also counts), no tribute is paid and first place leads. Every player sees a notice.
-- Return tribute (还贡): a card of 10 or lower; if the receiver has none, their lowest card.
+- Return tribute (还贡): a card of 10 or lower, never a level card (it ranks above A, so at level 7 a 7 may not be returned); if the receiver has none, their lowest card.
 - Passing A: win a hand as declarers at A with the partner 2nd or 3rd. Three failed tries at A drop the team to 2.
 
 ## Rule guesses to confirm with your players
 1. Finishing 1st and 2nd is worth 3 levels (some tables play 4). `doubleWinLevels`
-2. The returned tribute card must be 10 or lower; with no such card, the lowest card. `returnTributeMaxRank`
+2. The returned tribute card must be 10 or lower and not a level card; with no such card, the lowest card. `returnTributeMaxRank`
 3. Three failed tries at A (not necessarily in a row) drop the team to 2. `aMaxFailures`
 4. Winning at A needs the partner 2nd or 3rd (some tables require 1st and 2nd).
 5. In a double tribute with equal cards, the loser sitting after first place pays first place, and that payer leads (sources differ on who leads here).

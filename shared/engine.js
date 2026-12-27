@@ -458,11 +458,12 @@
     state.phase = 'return';
   }
 
-  // The returned card must be 10 or lower in natural rank (rules.returnTributeMaxRank).
+  // The returned card must be 10 or lower (rules.returnTributeMaxRank). The level card outranks
+  // an ace, so it never counts as low: at level 7, a 7 may not be returned.
   // If the receiver has no such card, they return their lowest card (competition rule).
   function returnOptions(hand, level, rules) {
     var max = (rules || DEFAULT_RULES).returnTributeMaxRank;
-    var low = hand.filter(function (c) { return !isJoker(c) && c.rank <= max; });
+    var low = hand.filter(function (c) { return !isJoker(c) && c.rank <= max && (max >= 14 || c.rank !== level); });
     if (low.length) return low;
     var min = Math.min.apply(null, hand.map(function (c) { return value(c, level); }));
     return hand.filter(function (c) { return value(c, level) === min; });
@@ -525,7 +526,7 @@
       var hand = state.hands[seat];
       var card = hand.find(function (c) { return c.id === action.card; });
       if (!card) return err('That card is not in your hand.');
-      if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of ' + rankName(state.rules.returnTributeMaxRank) + ' or lower (or your lowest card if you have none).');
+      if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of ' + rankName(state.rules.returnTributeMaxRank) + ' or lower, not a level card (or your lowest card if you have none).');
       // The chosen card is held face down until every return is in, then all returns are
       // revealed and handed over together (in a double tribute neither return is seen early).
       removeCards(hand, [card.id]);

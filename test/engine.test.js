@@ -233,6 +233,25 @@ console.log('level A tests passed');
   // no card of 10 or lower: return the lowest card
   const big = H('JS JD QS KS AS SJ');
   eq(G.returnOptions(big, 2, G.DEFAULT_RULES).map(c => c.rank).join(), '11,11');
+  // the level card outranks an ace, so it is not "10 or lower": at level 7 a 7 may not be returned
+  eq(G.returnOptions(H('7S 7H 8D 10C KS'), 7, G.DEFAULT_RULES).map(c => c.rank).join(), '8,10');
+  eq(G.returnOptions(H('7S 7H 8D 10C KS'), 6, G.DEFAULT_RULES).map(c => c.rank).join(), '7,7,8,10');
+  eq(G.returnOptions(H('7S 7H JD KS SJ'), 7, G.DEFAULT_RULES).map(c => c.rank).join(), '11'); // only level cards are low: lowest card
+  // no computer player returns one, at any strength, even when a lone level card looks like the spare
+  const Bots = require('../shared/bots');
+  for (let level = 2; level <= 10; level++) for (const skill of Bots.SKILLS) {
+    const s = G.createGame({ seats: [0, 1, 2, 3].map(i => ({ name: 'P' + i, type: 'bot' })) });
+    s.level = level; s.hands = s.hands.map(() => []);
+    s.hands[0] = H(level + 'S ' + [2, 3, 4, 5, 6, 8, 9, 10].filter(r => r !== level).map(r => r + 'C ' + r + 'D').join(' ') + ' KS KD');
+    s.hands[3] = H('AS QS JD'); s.hands[1] = H('AD QC JC'); s.hands[2] = H('AC QH JH');
+    s.prev = { order: [0, 1, 2, 3] }; G.setupTribute(s);
+    eq(s.phase, 'return');
+    const a = Bots.decide(s, 0, skill), c = s.hands[0].find(x => x.id === a.card);
+    assert(c.rank !== level && c.rank <= 10, skill + ' returned ' + G.cardName(c) + ' at level ' + level);
+    const only = s.hands[0]; s.hands[0] = H(level + 'S ' + level + 'C JD KS SJ');
+    eq(s.hands[0].find(x => x.id === Bots.decide(s, 0, skill).card).rank, 11, skill + ' with no low card'); s.hands[0] = only;
+    assert(!G.applyAction(s, 0, { type: 'return', card: s.hands[0].find(x => x.rank === level).id }).ok, 'level card refused');
+  }
 }
 console.log('tribute tests passed');
 

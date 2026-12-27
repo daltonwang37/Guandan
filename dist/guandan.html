@@ -961,11 +961,12 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     state.phase = 'return';
   }
 
-  // The returned card must be 10 or lower in natural rank (rules.returnTributeMaxRank).
+  // The returned card must be 10 or lower (rules.returnTributeMaxRank). The level card outranks
+  // an ace, so it never counts as low: at level 7, a 7 may not be returned.
   // If the receiver has no such card, they return their lowest card (competition rule).
   function returnOptions(hand, level, rules) {
     var max = (rules || DEFAULT_RULES).returnTributeMaxRank;
-    var low = hand.filter(function (c) { return !isJoker(c) && c.rank <= max; });
+    var low = hand.filter(function (c) { return !isJoker(c) && c.rank <= max && (max >= 14 || c.rank !== level); });
     if (low.length) return low;
     var min = Math.min.apply(null, hand.map(function (c) { return value(c, level); }));
     return hand.filter(function (c) { return value(c, level) === min; });
@@ -1028,7 +1029,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       var hand = state.hands[seat];
       var card = hand.find(function (c) { return c.id === action.card; });
       if (!card) return err('That card is not in your hand.');
-      if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of ' + rankName(state.rules.returnTributeMaxRank) + ' or lower (or your lowest card if you have none).');
+      if (returnOptions(hand, state.level, state.rules).indexOf(card) < 0) return err('Return a card of ' + rankName(state.rules.returnTributeMaxRank) + ' or lower, not a level card (or your lowest card if you have none).');
       // The chosen card is held face down until every return is in, then all returns are
       // revealed and handed over together (in a double tribute neither return is seen early).
       removeCards(hand, [card.id]);
@@ -1418,7 +1419,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   function returnMoves(g, s) {
     var h = g.h[s], imp = sfImportance(h), out = [], r;
     function add(q) { out.push({ type: RETURN, rank: q === g.L ? 15 : q, size: 1, wu: 0, n: 1, cards: takeNat(h, imp, q, 1) }); }
-    for (r = 2; r <= 10; r++) if (h.rc[r]) add(r);
+    for (r = 2; r <= 10; r++) if (r !== g.L && h.rc[r]) add(r); // the level card is high, never a return
     return out;
   }
 
@@ -3991,7 +3992,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         'Bombs beat everything: four or more of a kind, a straight flush, or all four jokers.',
         'The level card ranks just below the jokers. The heart level card (gold) is wild.',
         'The winning team goes up 1 to 3 levels. Pass level A to win the match.',
-        'The loser of a hand gives their best card (not the wild) to the winner, who returns a card of 10 or lower. If one team finishes 3rd and 4th, both pay, and the bigger card goes to first place.',
+        'The loser of a hand gives their best card (not the wild) to the winner, who returns a card of 10 or lower (never a level card, which ranks above an ace). If one team finishes 3rd and 4th, both pay, and the bigger card goes to first place.',
         'Anti-tribute (抗贡): if the player(s) who owe tribute hold both big jokers, no tribute is paid and first place leads.'
       ].map(function (t) { return h('li', { text: t }); })),
       h('button', { class: 'btn primary', text: 'Close', onclick: closeOverlay })
@@ -4743,7 +4744,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var lv = G.rankName(v.level);
 
     var status, you = false, waitTeam = -1;
-    if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower') + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
+    if (ret) { status = 'Choose a card of ' + (v.rules.returnTributeMaxRank >= 14 ? 'any rank' : G.rankName(v.rules.returnTributeMaxRank) + ' or lower' + (v.level <= v.rules.returnTributeMaxRank ? ' (not a ' + lv + ')' : '')) + ' to return to ' + v.seats[ret.from].name + '.'; you = true; }
     else if (trib) { var tb = G.highestTributeCard(v.hand, v.level); status = 'Your tribute to ' + v.seats[trib.to].name + ': choose which ' + (G.isJoker(tb) ? 'joker' : G.rankName(tb.rank)) + ' to give.'; you = true; }
     else if (v.phase === 'tribute') status = 'Waiting for ' + v.tribute.gifts.filter(function (g) { return !g.card; }).map(function (g) { return v.seats[g.from].name; }).join(' and ') + ' to choose a tribute card…';
     else if (v.phase === 'return') status = 'Waiting for the return tribute…';

@@ -160,7 +160,7 @@
   function returnMoves(g, s) {
     var h = g.h[s], imp = sfImportance(h), out = [], r;
     function add(q) { out.push({ type: RETURN, rank: q === g.L ? 15 : q, size: 1, wu: 0, n: 1, cards: takeNat(h, imp, q, 1) }); }
-    for (r = 2; r <= 10; r++) if (h.rc[r]) add(r);
+    for (r = 2; r <= 10; r++) if (r !== g.L && h.rc[r]) add(r); // the level card is high, never a return
     return out;
   }
 
