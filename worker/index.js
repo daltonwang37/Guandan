@@ -40,6 +40,8 @@ export class GuandanRoom extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.room = null;
+    // phones check that their connection is alive; answered without waking the room
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   sockets(token) { return this.ctx.getWebSockets().filter((ws) => (ws.deserializeAttachment() || {}).token === token); }

@@ -7,6 +7,7 @@
     "build": "node build.js",
     "start": "node build.js && node server/server.js",
     "test": "node test/engine.test.js && node test/banter.test.js && node test/seats.test.js && node test/stats.test.js && node test/chat.test.js && node test/coach.test.js",
+    "test:stuck": "node build.js && node test/stuck.e2e.js",
     "dev:cf": "wrangler dev",
     "deploy": "wrangler deploy"
   },

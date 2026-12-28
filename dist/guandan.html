@@ -3556,7 +3556,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       newPlay = true;
       fx.played[s] = now;
       if (BOMB_TYPES[a.combo.type]) {
-        fx.stats.bombs++; bombFx(a.combo, s, v); // live, so stats exist
+        bombFx(a.combo, s, v);
+        if (!fx.stats) continue; // a hand resumed part-way has no recap to count for
+        fx.stats.bombs++;
         if (!fx.stats.best || G.strength(a.combo) > G.strength(fx.stats.best.combo)) fx.stats.best = { seat: s, combo: a.combo };
       }
     }
@@ -4222,6 +4224,22 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var token = store('gd.token');
     if (!token) { token = Math.random().toString(36).slice(2) + Date.now().toString(36); store('gd.token', token); }
     var ws, closed = false, retries = 0, quiet = first.quiet;
+    // A phone that changes network can be left with a connection that looks open but is dead: taps go
+    // nowhere and no moves arrive. So a quiet connection is pinged (the server answers 'pong' without
+    // waking the room), and one that does not answer is replaced. The table itself is on the server.
+    var heardAt = Date.now(), askedAt = 0, QUIET_MS = 15000, ANSWER_MS = 5000;
+    function probe() { if (!askedAt) { askedAt = Date.now(); if (ws && ws.readyState === 1) ws.send('ping'); } }
+    function rejoin() {
+      var old = ws;
+      askedAt = 0; heardAt = Date.now();
+      connect({ t: 'join', code: room.code, name: store('gd.name') || 'You' });
+      try { old.close(); } catch (e) {}
+    }
+    var beat = setInterval(function () {
+      if (closed || document.hidden || !room || !ws || ws.readyState > 1) return; // closed sockets: see onclose
+      if (askedAt) { if (Date.now() - askedAt > ANSWER_MS) rejoin(); }
+      else if (ws.readyState === 0 || Date.now() - heardAt > QUIET_MS) probe();
+    }, 1000);
     function connect(msg) {
       if (msg.t === 'create' && !msg.code) {
         // ask the server for a free room code first; the code decides which room we connect to
@@ -4232,8 +4250,13 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         return;
       }
       ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + location.pathname.replace(/[^/]*$/, '') + 'ws?room=' + encodeURIComponent(msg.code));
-      ws.onopen = function () { retries = 0; send(msg); };
+      var sock = ws;
+      autoKey = null; // an automatic pass may have been lost with the old connection: allow it again
+      ws.onopen = function () { if (sock !== ws) return; retries = 0; askedAt = 0; send(msg); };
       ws.onmessage = function (ev) {
+        if (sock !== ws) return; // an older socket, already replaced
+        heardAt = Date.now(); askedAt = 0;
+        if (ev.data === 'pong') return;
         var m = JSON.parse(ev.data);
         if (m.t === 'room') { room = m.room; store('gd.room', room.code); rememberRoom(room.code, room.started ? '' : 'in the lobby'); if (!room.started) showLobby(); else if (room.you.seat < 0) showTakeover(); }
         else if (m.t === 'view') {
@@ -4251,11 +4274,10 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         }
         quiet = false;
       };
-      var sock = ws;
       ws.onclose = function () {
         if (closed || sock !== ws) return; // an older socket, already replaced
         if (document.hidden) return; // in the background: rejoin when the page comes back (see resume)
-        if (retries++ < 8 && room) setTimeout(function () { connect({ t: 'join', code: room.code, name: store('gd.name') || 'You' }); }, 600 * retries);
+        if (retries++ < 8 && room) setTimeout(function () { if (!closed && sock === ws) rejoin(); }, 600 * retries);
         else { showMenu(); toast('Lost the connection to the game server.'); }
       };
     }
@@ -4263,14 +4285,16 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     ctrl = {
       mode: 'online', send: send,
       talk: function (m) { m.t = 'chat'; send(m); },
-      act: function (a) { send({ t: 'act', action: a }); return true; },
+      act: function (a) { send({ t: 'act', action: a }); probe(); return true; },
       canSetSkill: function () { return !!(room && room.you && room.you.isHost); },
       setChar: function (seat, id) { send({ t: 'setChar', seat: seat, char: id }); },
-      stop: function () { closed = true; try { ws.close(); } catch (e) {} },
+      stop: function () { closed = true; clearInterval(beat); try { ws.close(); } catch (e) {} },
       // back from the background: phones often drop the socket, so rejoin straight away
       resume: function () {
-        if (closed || !room || (ws && ws.readyState <= 1)) return;
-        retries = 0; connect({ t: 'join', code: room.code, name: store('gd.name') || 'You' });
+        if (closed || !room) return;
+        askedAt = 0;
+        if (ws && ws.readyState <= 1) return probe(); // it may only look open
+        retries = 0; rejoin();
       },
       // step away: the seat stays yours and the table waits; come back from the menu any time
       leave: function () { store('gd.room', null); showMenu(); },
@@ -4570,8 +4594,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       });
       if (msgs.length) setTimeout(function () { toast(msgs.join('. ') + '.'); }, 0);
     }
-    A.react(prev, v, G.team); A.setMusic(true);
-    noteEvents(prev, v);
+    // Sounds and effects are extras: a fault in them must never stop the table from being drawn
+    // or the next computer player from moving. It is still reported to the console.
+    try { A.react(prev, v, G.team); A.setMusic(true); noteEvents(prev, v); } catch (e) { console.error(e); }
     if (prev && prev.handNo === v.handNo && prev.phase === 'return' && v.phase !== 'return' && v.tribute && !v.tribute.anti) {
       fx.tribDone = { hand: v.handNo, at: Date.now() };
       setTimeout(function () { if (view && view.handNo === fx.tribDone.hand) renderGame(); }, STAGE_MS + 50);

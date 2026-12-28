@@ -62,6 +62,7 @@ wss.on('connection', (ws, req) => {
   if (!validCode(code)) return ws.close();
   let token = null;
   ws.on('message', (raw) => {
+    if (String(raw) === 'ping') return ws.send('pong');
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || !validToken(m.token)) return ws.close();
     const entry = rooms.get(code) || makeRoom(code);
