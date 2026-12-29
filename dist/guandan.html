@@ -5029,7 +5029,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   // Solo games only: against other people it would not be fair play. On your turn the button shows
   // what the trained brain would do in your seat; after your move it says how that move compares.
   var coachLast = null, coachLog = [];
-  function coachOn() { return !!ctrl && ctrl.mode === 'local' && store('gd.coach') !== '0'; }
+  function coachOn() { return !!ctrl && ctrl.mode === 'local' && store('gd.coach') === '1'; }
   function seatNames() { return view.seats.map(function (s, i) { return i === view.seat ? 'You' : s.name; }); }
   function myDecision(v) { return (v.phase === 'play' && v.turn === v.seat) || (v.phase === 'return' && !!pendingReturn()); }
   function noteMove(a) {
@@ -5237,7 +5237,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       } }),
       h('p', { class: 'note', text: 'You always pass automatically when you have too few cards to beat the play.' + (withPeople(v) ? ' With other people at the table this switch starts off.' : '') }),
       ctrl.mode === 'local' ? h('button', { class: 'btn', id: 'btn-coach-toggle', text: '🎓 Coach: ' + (coachOn() ? 'on' : 'off'), onclick: function () {
-        store('gd.coach', coachOn() ? '0' : null); coachLast = null; renderGame(); showGameMenu();
+        store('gd.coach', coachOn() ? '0' : '1'); coachLast = null; renderGame(); showGameMenu();
       } }) : null,
       h('button', { class: 'btn', id: 'btn-chatter', text: 'Computer chatter: ' + (chatterOn() ? 'on' : 'off'), onclick: function () {
         store('gd.quiet', chatterOn() ? '1' : null);
