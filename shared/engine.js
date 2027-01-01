@@ -352,6 +352,7 @@
     state.trick = null;
     state.lastAct = [null, null, null, null];
     state.result = null;
+    state.reveal = null;
     state.tribute = null;
     state.seen = newSeen();
     log(state, 'Hand ' + state.handNo + ' dealt. Playing level ' + rankName(level) + ' (team ' + (state.levelTeam === 0 ? 'A' : 'B') + ').');
@@ -619,7 +620,7 @@
     var partnerPlace = order.indexOf(partner(first)); // 1 = second place
     var up = partnerPlace === 1 ? state.rules.doubleWinLevels : partnerPlace === 2 ? 2 : 1;
     var declarer = state.levelTeam, atA = state.levels[declarer] === 14;
-    var result = { order: order, winnerTeam: W, up: 0, gameOver: false, note: '' };
+    var result = { order: order, winnerTeam: W, up: 0, gameOver: false, note: '', level: state.level };
     var tn = function (t) { return t === 0 ? 'A' : 'B'; };
 
     if (atA && declarer === W && partnerPlace <= 2) {
@@ -651,8 +652,32 @@
       log(state, 'Team ' + tn(W) + ' wins the hand, goes up ' + result.up + ' and declares level ' + rankName(state.level) + '.');
     }
     state.result = result;
+    state.reveal = [0, 1, 2, 3].map(function (s) { return firstReveal(state, s); });
     state.prev = { order: order };
     state.turn = null;
+  }
+
+  // Cards still held when a hand ends: a computer's are laid open, a person chooses ('ask' until then).
+  function firstReveal(state, s) { return !state.hands[s].length ? null : state.seats[s].type === 'bot' ? 'shown' : 'ask'; }
+  function handEnded(state) { return state.phase === 'handOver' || state.phase === 'gameOver'; }
+  // A person shows their remaining cards to the table, or keeps them private. Someone who kept
+  // them private may still show them later; cards once shown stay shown.
+  function showHand(state, seat, yes) {
+    if (!handEnded(state) || !state.hands[seat] || !state.hands[seat].length) return err('There are no cards to show now.');
+    if (!state.reveal) state.reveal = [0, 1, 2, 3].map(function (s) { return firstReveal(state, s); });
+    if (state.reveal[seat] !== 'shown') state.reveal[seat] = yes ? 'shown' : 'hidden';
+    return ok();
+  }
+  // What everyone may see of the cards left: [{ n, state: 'shown' | 'hidden' | 'ask', cards }], null
+  // for a player who went out. The cards themselves are only included once shown.
+  function cardsLeft(state) {
+    if (!handEnded(state)) return null;
+    return state.hands.map(function (h, s) {
+      if (!h.length) return null;
+      var r = state.reveal ? state.reveal[s] : firstReveal(state, s);
+      if (r === 'ask' && state.seats[s].type === 'bot') r = 'hidden'; // left without choosing: stays private
+      return { n: h.length, state: r, cards: r === 'shown' ? h.slice() : null };
+    });
   }
 
   function ok() { return { ok: true }; }
@@ -703,6 +728,7 @@
       // true until the first card of the hand is played
       fresh: state.phase === 'play' && state.hands.every(function (h) { return h.length === 27; }),
       result: state.result,
+      left: cardsLeft(state),
       winner: state.winner,
       log: state.log.slice(-30)
     };
@@ -745,6 +771,6 @@
     classify: classify, beats: beats, isBomb: isBomb, strength: strength, candidates: candidates,
     groupHand: groupHand, team: team, partner: partner, createGame: createGame, startHand: startHand,
     applyAction: applyAction, legalCombos: legalCombos, mustBeat: mustBeat, returnOptions: returnOptions,
-    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, setHuman: setHuman, highestTributeCard: highestTributeCard, tributeOptions: tributeOptions, tributeChoice: tributeChoice, tributePause: tributePause
+    pendingSeats: pendingSeats, viewFor: viewFor, showHand: showHand, setSkill: setSkill, setBot: setBot, setHuman: setHuman, highestTributeCard: highestTributeCard, tributeOptions: tributeOptions, tributeChoice: tributeChoice, tributePause: tributePause
   };
 });

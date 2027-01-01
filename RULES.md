@@ -16,6 +16,7 @@ Switches live in `DEFAULT_RULES` in `shared/engine.js`.
 - Anti-tribute (抗贡): if the player(s) who owe tribute hold both big jokers (in a double tribute, one each also counts), no tribute is paid and first place leads. Every player sees a notice.
 - Return tribute (还贡): a card of 10 or lower, never a level card (it ranks above A, so at level 7 a 7 may not be returned); if the receiver has none, their lowest card.
 - Passing A: win a hand as declarers at A with the partner 2nd or 3rd. Three failed tries at A drop the team to 2.
+- After a hand, computers' remaining cards are shown to everyone. Each person with cards left chooses to show them or keep them private.
 
 ## Rule guesses to confirm with your players
 1. Finishing 1st and 2nd is worth 3 levels (some tables play 4). `doubleWinLevels`

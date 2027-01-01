@@ -493,3 +493,14 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .grade.g-slip { color: #ffd76a; }
 .grade.g-miss { color: #ff9d8a; }
 .coachsum { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- cards left at the end of a hand ---- */
+.leftbox { display: flex; flex-direction: column; gap: 10px; background: rgba(0,0,0,0.2); border-radius: 12px; padding: 10px 12px; }
+.leftbox h3 { margin: 0; font-size: 14px; color: var(--ink-dim); font-weight: 600; }
+.leftrow { display: flex; flex-direction: column; gap: 6px; }
+.lefthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 14px; }
+.lefthead span { color: var(--ink-dim); }
+.leftcards { display: flex; flex-wrap: wrap; gap: 4px 3px; }
+.sheet.again .pip.rise { animation: none; }
+/* the long result panel scrolls; the button everyone is waiting for stays in reach */
+.overlay[data-kind=result] #btn-next { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 0 0 6px #0f3d2f; }

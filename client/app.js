@@ -908,8 +908,8 @@
   }
 
   // ---------- table ----------
-  function cardEl(c, cls) {
-    var level = view.level, wild = G.isWild(c, level), joker = G.isJoker(c);
+  function cardEl(c, cls, atLevel) {
+    var level = atLevel || view.level, wild = G.isWild(c, level), joker = G.isJoker(c);
     var red = c.suit === 'H' || c.suit === 'D';
     var e = h('div', { class: cls + (joker ? (c.rank === G.BJ ? ' joker-big' : ' joker-small') : (red ? ' red' : '') + ' s-' + c.suit) + (wild ? ' wild' : '') });
     var rank = joker ? 'JK' : G.rankName(c.rank), suit = joker ? (c.rank === G.BJ ? '★' : '☆') : G.SUIT_SYMBOL[c.suit];
@@ -1096,7 +1096,15 @@
     if (!prev || prev.turn !== v.turn || prev.phase !== v.phase || prev.hand.length !== v.hand.length) { hintIdx = -1; hintList = null; }
     checkAutoPass(v);
     renderGame();
-    if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
+    if (v.phase === 'handOver' || v.phase === 'gameOver') {
+      // someone choosing to show their cards must not pull you out of another panel, or back from the table
+      var open = app.querySelector('.overlay'), same = prev && prev.handNo === v.handNo && prev.phase === v.phase;
+      if (dismissedResult !== v.handNo && !(same && open && open.getAttribute('data-kind') !== 'result')) showResult();
+      else if (same && v.left) {
+        var showed = v.left.map(function (l, s) { return l && l.state === 'shown' && s !== v.seat && prev.left && prev.left[s] && prev.left[s].state !== 'shown' ? v.seats[s].name : null; }).filter(Boolean);
+        if (showed.length) setTimeout(function () { toast(showed.join(' and ') + ' showed their cards. See the hand result.'); }, 0);
+      }
+    }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
     // announce a tribute card a person chose (the suit was theirs to pick) to the whole table
     if (v.tribute && !v.tribute.anti && prev && prev.handNo === v.handNo && prev.phase === 'tribute' && prev.tribute) {
@@ -1330,7 +1338,9 @@
     ]);
     var ov = [].slice.call(app.querySelectorAll('.overlay, .toast, .fxlayer'));
     var oldScroll = app.querySelector('.handscroll'), keep = oldScroll && oldScroll.classList.contains('zoomed') ? { l: oldScroll.scrollLeft, b: oldScroll.scrollHeight - oldScroll.scrollTop - oldScroll.clientHeight } : null;
+    var sheet = app.querySelector('.overlay .sheet'), sheetAt = sheet ? sheet.scrollTop : 0;
     app.replaceChildren.apply(app, [game].concat(ov));
+    if (sheetAt) sheet.scrollTop = sheetAt; // moving an open panel would otherwise jump it to the top
     var sc = app.querySelector('.handscroll');
     if (sc && sc.classList.contains('zoomed')) {
       if (zoomAnchor) { sc.scrollLeft = zoomAnchor.l; sc.scrollTop = sc.scrollHeight - sc.clientHeight - zoomAnchor.b; zoomAnchor = null; }
@@ -1635,9 +1645,38 @@
     return h('p', { class: 'recap', text: bits.join(' ') });
   }
 
+  // The cards each player was still holding. Computers' are always open; a person chooses.
+  function leftCards(v, r) {
+    if (!v.left) return null;
+    var level = r.level || v.level, rows = [];
+    function cards(list) { return h('div', { class: 'leftcards' }, list.map(function (c) { return cardEl(c, 'mini', level); })); }
+    function row(s, note, kids) { rows.push(h('div', { class: 'leftrow', 'data-seat': s }, [h('div', { class: 'lefthead' }, [h('b', { text: s === v.seat ? 'Your ' + count(v.hand.length) : v.seats[s].name }), h('span', { text: note })])].concat(kids || []))); }
+    function count(n) { return n + (n === 1 ? ' card' : ' cards'); }
+    r.order.forEach(function (s) {
+      var l = v.left[s];
+      if (!l || s === v.seat) return;
+      if (l.cards) row(s, count(l.n), [cards(l.cards)]);
+      else row(s, l.state === 'ask' ? 'choosing whether to show ' + count(l.n) : 'kept ' + count(l.n) + ' private');
+    });
+    var me = v.left[v.seat];
+    if (me && withPeople(v)) {
+      var choose = function (yes) { return function () { ctrl.act({ type: 'show', yes: yes }); }; };
+      row(v.seat, me.state === 'shown' ? 'everyone can see them' : me.state === 'hidden' ? 'only you can see them' : 'show them to everyone?', [
+        cards(v.hand),
+        me.state === 'shown' ? null : h('div', { class: 'row' }, [
+          me.state === 'ask' ? h('button', { class: 'btn small', id: 'btn-hide-left', text: 'Keep private', onclick: choose(false) }) : null,
+          h('button', { class: 'btn small', id: 'btn-show-left', text: me.state === 'ask' ? 'Show my cards' : 'Show them after all', onclick: choose(true) })
+        ])
+      ]);
+    }
+    return rows.length ? h('div', { class: 'leftbox' }, [h('h3', { text: 'Cards left in hand' })].concat(rows)) : null;
+  }
+
   function showResult() {
     var v = view, r = v.result, myTeam = G.team(v.seat);
     if (!r) return;
+    // redrawn when someone shows their cards: stay scrolled where you were, without replaying the climb
+    var old = app.querySelector('.overlay[data-kind=result] .sheet'), at = old ? old.scrollTop : 0;
     var won = r.winnerTeam === myTeam;
     var double = r.order.length > 1 && G.team(r.order[1]) === r.winnerTeam;
     var title = r.gameOver ? (won ? '🏆 Your team passed A. You win the match!' : 'The opponents passed A and win the match.')
@@ -1654,6 +1693,7 @@
         var nm = s === v.seat ? (v.seats[s].name === 'You' ? 'You' : v.seats[s].name + ' (you)') : v.seats[s].name;
         return h('li', { class: 'big' }, [nm + (tied ? ' · still holding cards' : '') + ' ', teamTag(G.team(s), myTeam)]);
       })),
+      leftCards(v, r),
       levelTrack(v, r),
       detail ? h('p', { text: detail }) : null,
       recap(v, r),
@@ -1666,6 +1706,7 @@
           : h('p', { text: 'Waiting for the host to deal the next hand.' })),
       h('button', { class: 'btn small', text: 'Look at the table', onclick: function () { dismissedResult = v.handNo; closeOverlay(); showPeekBar(); } })
     ], 'result');
+    if (old) { var sheet = app.querySelector('.overlay .sheet'); sheet.classList.add('again'); sheet.scrollTop = at; }
     // confetti falls over the whole table once per result, not again when the result is reopened
     if (won && fx.confettiFor !== v.handNo) { fx.confettiFor = v.handNo; app.querySelector('.overlay').prepend(confetti(r.gameOver ? 90 : double ? 60 : 36)); }
   }

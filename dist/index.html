@@ -510,6 +510,17 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .grade.g-miss { color: #ff9d8a; }
 .coachsum { display: flex; flex-direction: column; gap: 8px; }
 
+/* ---- cards left at the end of a hand ---- */
+.leftbox { display: flex; flex-direction: column; gap: 10px; background: rgba(0,0,0,0.2); border-radius: 12px; padding: 10px 12px; }
+.leftbox h3 { margin: 0; font-size: 14px; color: var(--ink-dim); font-weight: 600; }
+.leftrow { display: flex; flex-direction: column; gap: 6px; }
+.lefthead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: 14px; }
+.lefthead span { color: var(--ink-dim); }
+.leftcards { display: flex; flex-wrap: wrap; gap: 4px 3px; }
+.sheet.again .pip.rise { animation: none; }
+/* the long result panel scrolls; the button everyone is waiting for stays in reach */
+.overlay[data-kind=result] #btn-next { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 0 0 6px #0f3d2f; }
+
 </style>
 <div id="app"></div>
 <script id="gd-engine">
@@ -867,6 +878,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     state.trick = null;
     state.lastAct = [null, null, null, null];
     state.result = null;
+    state.reveal = null;
     state.tribute = null;
     state.seen = newSeen();
     log(state, 'Hand ' + state.handNo + ' dealt. Playing level ' + rankName(level) + ' (team ' + (state.levelTeam === 0 ? 'A' : 'B') + ').');
@@ -1134,7 +1146,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     var partnerPlace = order.indexOf(partner(first)); // 1 = second place
     var up = partnerPlace === 1 ? state.rules.doubleWinLevels : partnerPlace === 2 ? 2 : 1;
     var declarer = state.levelTeam, atA = state.levels[declarer] === 14;
-    var result = { order: order, winnerTeam: W, up: 0, gameOver: false, note: '' };
+    var result = { order: order, winnerTeam: W, up: 0, gameOver: false, note: '', level: state.level };
     var tn = function (t) { return t === 0 ? 'A' : 'B'; };
 
     if (atA && declarer === W && partnerPlace <= 2) {
@@ -1166,8 +1178,32 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       log(state, 'Team ' + tn(W) + ' wins the hand, goes up ' + result.up + ' and declares level ' + rankName(state.level) + '.');
     }
     state.result = result;
+    state.reveal = [0, 1, 2, 3].map(function (s) { return firstReveal(state, s); });
     state.prev = { order: order };
     state.turn = null;
+  }
+
+  // Cards still held when a hand ends: a computer's are laid open, a person chooses ('ask' until then).
+  function firstReveal(state, s) { return !state.hands[s].length ? null : state.seats[s].type === 'bot' ? 'shown' : 'ask'; }
+  function handEnded(state) { return state.phase === 'handOver' || state.phase === 'gameOver'; }
+  // A person shows their remaining cards to the table, or keeps them private. Someone who kept
+  // them private may still show them later; cards once shown stay shown.
+  function showHand(state, seat, yes) {
+    if (!handEnded(state) || !state.hands[seat] || !state.hands[seat].length) return err('There are no cards to show now.');
+    if (!state.reveal) state.reveal = [0, 1, 2, 3].map(function (s) { return firstReveal(state, s); });
+    if (state.reveal[seat] !== 'shown') state.reveal[seat] = yes ? 'shown' : 'hidden';
+    return ok();
+  }
+  // What everyone may see of the cards left: [{ n, state: 'shown' | 'hidden' | 'ask', cards }], null
+  // for a player who went out. The cards themselves are only included once shown.
+  function cardsLeft(state) {
+    if (!handEnded(state)) return null;
+    return state.hands.map(function (h, s) {
+      if (!h.length) return null;
+      var r = state.reveal ? state.reveal[s] : firstReveal(state, s);
+      if (r === 'ask' && state.seats[s].type === 'bot') r = 'hidden'; // left without choosing: stays private
+      return { n: h.length, state: r, cards: r === 'shown' ? h.slice() : null };
+    });
   }
 
   function ok() { return { ok: true }; }
@@ -1218,6 +1254,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
       // true until the first card of the hand is played
       fresh: state.phase === 'play' && state.hands.every(function (h) { return h.length === 27; }),
       result: state.result,
+      left: cardsLeft(state),
       winner: state.winner,
       log: state.log.slice(-30)
     };
@@ -1260,7 +1297,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     classify: classify, beats: beats, isBomb: isBomb, strength: strength, candidates: candidates,
     groupHand: groupHand, team: team, partner: partner, createGame: createGame, startHand: startHand,
     applyAction: applyAction, legalCombos: legalCombos, mustBeat: mustBeat, returnOptions: returnOptions,
-    pendingSeats: pendingSeats, viewFor: viewFor, setSkill: setSkill, setBot: setBot, setHuman: setHuman, highestTributeCard: highestTributeCard, tributeOptions: tributeOptions, tributeChoice: tributeChoice, tributePause: tributePause
+    pendingSeats: pendingSeats, viewFor: viewFor, showHand: showHand, setSkill: setSkill, setBot: setBot, setHuman: setHuman, highestTributeCard: highestTributeCard, tributeOptions: tributeOptions, tributeChoice: tributeChoice, tributePause: tributePause
   };
 });
 
@@ -4432,8 +4469,8 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
   }
 
   // ---------- table ----------
-  function cardEl(c, cls) {
-    var level = view.level, wild = G.isWild(c, level), joker = G.isJoker(c);
+  function cardEl(c, cls, atLevel) {
+    var level = atLevel || view.level, wild = G.isWild(c, level), joker = G.isJoker(c);
     var red = c.suit === 'H' || c.suit === 'D';
     var e = h('div', { class: cls + (joker ? (c.rank === G.BJ ? ' joker-big' : ' joker-small') : (red ? ' red' : '') + ' s-' + c.suit) + (wild ? ' wild' : '') });
     var rank = joker ? 'JK' : G.rankName(c.rank), suit = joker ? (c.rank === G.BJ ? '★' : '☆') : G.SUIT_SYMBOL[c.suit];
@@ -4620,7 +4657,15 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     if (!prev || prev.turn !== v.turn || prev.phase !== v.phase || prev.hand.length !== v.hand.length) { hintIdx = -1; hintList = null; }
     checkAutoPass(v);
     renderGame();
-    if (v.phase === 'handOver' || v.phase === 'gameOver') { if (dismissedResult !== v.handNo) showResult(); }
+    if (v.phase === 'handOver' || v.phase === 'gameOver') {
+      // someone choosing to show their cards must not pull you out of another panel, or back from the table
+      var open = app.querySelector('.overlay'), same = prev && prev.handNo === v.handNo && prev.phase === v.phase;
+      if (dismissedResult !== v.handNo && !(same && open && open.getAttribute('data-kind') !== 'result')) showResult();
+      else if (same && v.left) {
+        var showed = v.left.map(function (l, s) { return l && l.state === 'shown' && s !== v.seat && prev.left && prev.left[s] && prev.left[s].state !== 'shown' ? v.seats[s].name : null; }).filter(Boolean);
+        if (showed.length) setTimeout(function () { toast(showed.join(' and ') + ' showed their cards. See the hand result.'); }, 0);
+      }
+    }
     else if (app.querySelector('.overlay[data-kind=result]')) closeOverlay();
     // announce a tribute card a person chose (the suit was theirs to pick) to the whole table
     if (v.tribute && !v.tribute.anti && prev && prev.handNo === v.handNo && prev.phase === 'tribute' && prev.tribute) {
@@ -4854,7 +4899,9 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     ]);
     var ov = [].slice.call(app.querySelectorAll('.overlay, .toast, .fxlayer'));
     var oldScroll = app.querySelector('.handscroll'), keep = oldScroll && oldScroll.classList.contains('zoomed') ? { l: oldScroll.scrollLeft, b: oldScroll.scrollHeight - oldScroll.scrollTop - oldScroll.clientHeight } : null;
+    var sheet = app.querySelector('.overlay .sheet'), sheetAt = sheet ? sheet.scrollTop : 0;
     app.replaceChildren.apply(app, [game].concat(ov));
+    if (sheetAt) sheet.scrollTop = sheetAt; // moving an open panel would otherwise jump it to the top
     var sc = app.querySelector('.handscroll');
     if (sc && sc.classList.contains('zoomed')) {
       if (zoomAnchor) { sc.scrollLeft = zoomAnchor.l; sc.scrollTop = sc.scrollHeight - sc.clientHeight - zoomAnchor.b; zoomAnchor = null; }
@@ -5159,9 +5206,38 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
     return h('p', { class: 'recap', text: bits.join(' ') });
   }
 
+  // The cards each player was still holding. Computers' are always open; a person chooses.
+  function leftCards(v, r) {
+    if (!v.left) return null;
+    var level = r.level || v.level, rows = [];
+    function cards(list) { return h('div', { class: 'leftcards' }, list.map(function (c) { return cardEl(c, 'mini', level); })); }
+    function row(s, note, kids) { rows.push(h('div', { class: 'leftrow', 'data-seat': s }, [h('div', { class: 'lefthead' }, [h('b', { text: s === v.seat ? 'Your ' + count(v.hand.length) : v.seats[s].name }), h('span', { text: note })])].concat(kids || []))); }
+    function count(n) { return n + (n === 1 ? ' card' : ' cards'); }
+    r.order.forEach(function (s) {
+      var l = v.left[s];
+      if (!l || s === v.seat) return;
+      if (l.cards) row(s, count(l.n), [cards(l.cards)]);
+      else row(s, l.state === 'ask' ? 'choosing whether to show ' + count(l.n) : 'kept ' + count(l.n) + ' private');
+    });
+    var me = v.left[v.seat];
+    if (me && withPeople(v)) {
+      var choose = function (yes) { return function () { ctrl.act({ type: 'show', yes: yes }); }; };
+      row(v.seat, me.state === 'shown' ? 'everyone can see them' : me.state === 'hidden' ? 'only you can see them' : 'show them to everyone?', [
+        cards(v.hand),
+        me.state === 'shown' ? null : h('div', { class: 'row' }, [
+          me.state === 'ask' ? h('button', { class: 'btn small', id: 'btn-hide-left', text: 'Keep private', onclick: choose(false) }) : null,
+          h('button', { class: 'btn small', id: 'btn-show-left', text: me.state === 'ask' ? 'Show my cards' : 'Show them after all', onclick: choose(true) })
+        ])
+      ]);
+    }
+    return rows.length ? h('div', { class: 'leftbox' }, [h('h3', { text: 'Cards left in hand' })].concat(rows)) : null;
+  }
+
   function showResult() {
     var v = view, r = v.result, myTeam = G.team(v.seat);
     if (!r) return;
+    // redrawn when someone shows their cards: stay scrolled where you were, without replaying the climb
+    var old = app.querySelector('.overlay[data-kind=result] .sheet'), at = old ? old.scrollTop : 0;
     var won = r.winnerTeam === myTeam;
     var double = r.order.length > 1 && G.team(r.order[1]) === r.winnerTeam;
     var title = r.gameOver ? (won ? '🏆 Your team passed A. You win the match!' : 'The opponents passed A and win the match.')
@@ -5178,6 +5254,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
         var nm = s === v.seat ? (v.seats[s].name === 'You' ? 'You' : v.seats[s].name + ' (you)') : v.seats[s].name;
         return h('li', { class: 'big' }, [nm + (tied ? ' · still holding cards' : '') + ' ', teamTag(G.team(s), myTeam)]);
       })),
+      leftCards(v, r),
       levelTrack(v, r),
       detail ? h('p', { text: detail }) : null,
       recap(v, r),
@@ -5190,6 +5267,7 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
           : h('p', { text: 'Waiting for the host to deal the next hand.' })),
       h('button', { class: 'btn small', text: 'Look at the table', onclick: function () { dismissedResult = v.handNo; closeOverlay(); showPeekBar(); } })
     ], 'result');
+    if (old) { var sheet = app.querySelector('.overlay .sheet'); sheet.classList.add('again'); sheet.scrollTop = at; }
     // confetti falls over the whole table once per result, not again when the result is reopened
     if (won && fx.confettiFor !== v.handNo) { fx.confettiFor = v.handNo; app.querySelector('.overlay').prepend(confetti(r.gameOver ? 90 : double ? 60 : 36)); }
   }

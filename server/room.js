@@ -217,6 +217,11 @@ class Room {
     if (m.t === 'act') {
       if (!d.game || mySeat < 0) return;
       const a = m.action || {};
+      if (a.type === 'show') {
+        // after a hand: lay your remaining cards open for everyone, or keep them private
+        if (G.showHand(d.game, mySeat, a.yes === true).ok) this.advance();
+        return;
+      }
       if (a.type === 'next' && !isHost) return this.fail(token, 'Only the host deals the next hand.');
       const act = a.type === 'play' ? { type: 'play', cards: (Array.isArray(a.cards) ? a.cards : []).slice(0, 10).map(Number), combo: String(a.combo || '') }
         : a.type === 'return' || a.type === 'tribute' ? { type: a.type, card: Number(a.card) } : { type: a.type === 'next' ? 'next' : 'pass' };
