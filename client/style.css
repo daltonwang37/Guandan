@@ -503,4 +503,5 @@ input[type=text] { flex: 1; user-select: text; -webkit-user-select: text; }
 .leftcards { display: flex; flex-wrap: wrap; gap: 4px 3px; }
 .sheet.again .pip.rise { animation: none; }
 /* the long result panel scrolls; the button everyone is waiting for stays in reach */
-.overlay[data-kind=result] #btn-next { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 0 0 6px #0f3d2f; }
+.overlay[data-kind=result] #btn-next { position: sticky; bottom: 0; z-index: 1; flex: none; box-shadow: 0 12px 0 8px #0f3d2f; }
+.overlay[data-kind=result] #btn-next + .btn { position: relative; z-index: 2; flex: none; }
